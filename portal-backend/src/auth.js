@@ -33,14 +33,26 @@ export function issueToken(employee) {
   );
 }
 
+// Last-login tracking for the Profile screen. Kept in-process (not a DB column) -
+// it's presentational metadata, not business data the sync/staging pipeline owns,
+// so there's no need to touch the schema for it.
+const lastLoginAt = new Map();
+
+export function getLastLogin(employeeId) {
+  return lastLoginAt.get(employeeId) || null;
+}
+
 export function login(employeeId, password) {
   const employee = db.prepare('SELECT * FROM employees WHERE id = ?').get(employeeId);
   const cred = db.prepare('SELECT * FROM credentials WHERE employee_id = ?').get(employeeId);
   if (!employee || !cred) return { error: 'INVALID_CREDENTIALS' };
   if (!verifyPassword(password, cred.password_hash)) return { error: 'INVALID_CREDENTIALS' };
+  const previousLoginAt = lastLoginAt.get(employeeId) || null;
+  lastLoginAt.set(employeeId, new Date().toISOString());
   return {
     token: issueToken(employee),
     user: { id: employee.id, name: employee.name, role: employee.role },
+    previousLoginAt,
   };
 }
 

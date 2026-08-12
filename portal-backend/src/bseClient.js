@@ -54,3 +54,15 @@ export async function fetchMappings() {
   const res = await callWithTimeout(`${BSE_API_URL}/internal/mappings`);
   return (await res.json()).data;
 }
+
+/** Used by the System Status screen - a quick, non-throwing reachability check. */
+export async function pingBse() {
+  const startedAt = Date.now();
+  try {
+    const res = await callWithTimeout(`${BSE_API_URL}/health`);
+    const body = await res.json();
+    return { reachable: true, latencyMs: Date.now() - startedAt, ...body };
+  } catch (err) {
+    return { reachable: false, latencyMs: Date.now() - startedAt, error: String(err) };
+  }
+}

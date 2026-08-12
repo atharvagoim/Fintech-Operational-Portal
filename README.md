@@ -49,12 +49,13 @@ Runs on `http://localhost:5173`. Configure `VITE_API_URL` / `VITE_WS_URL` in `.e
 ### Trying it out
 
 1. Open the portal — you'll land on a login screen. Log in as `EMP001` / `password123` (management) or `EMP004` / `password123` (a relationship manager). Every seeded employee gets the same default password; see **Authentication** below.
-2. The **Dashboard** loads first: totals, sync health, and (management only) sync administration controls.
-3. Watch the sync banner at the top — it shows each resource's status (`running` / `retrying` / `completed` / `failed`) and "as of" timestamp, including retry counts when the mock BSE injects a failure.
-4. Once a sync cycle finishes, the **Trades** screen updates on its own — no refresh needed (pushed over WebSocket).
-5. **My Clients** and **Incentives** are scoped to whoever is logged in — an RM sees only their own; management sees everyone's, with no way to see someone else's data by editing the URL.
-6. Kill `mock-bse-api` entirely — the portal keeps serving the last synced data instantly; the sync banner shows `retrying`/`failed` but no screen breaks or blocks.
-7. As management, open **Sync History** for a full audit trail of every sync attempt, and try **Trigger sync now** / **Pause automatic sync** on the Dashboard.
+2. Notice the sidebar is completely different per role — management gets nine tabs (Dashboard, Clients, Trades, Employees, Mappings, Incentives, Sync History, System Status, Profile), an RM gets five (Dashboard, My Clients, My Trades, My Incentives, Profile). Neither role can type/click their way to the other's tabs; those endpoints simply 403 server-side (see **Role-based navigation & authorization model**).
+3. The **Dashboard** is where the two roles diverge most visibly: management gets company totals, sync health metrics, recent sync jobs, and admin controls; an RM gets only their own assigned clients, today's trades/brokerage, and their own incentive.
+4. Watch the sync banner at the top (visible to both roles) — it shows each resource's status (`running` / `retrying` / `completed` / `failed`) and "as of" timestamp, including retry counts when the mock BSE injects a failure.
+5. Once a sync cycle finishes, list screens (**Trades**, **My Trades**, **Clients**, **My Clients**, dashboards) update on their own — no refresh needed (pushed over WebSocket).
+6. **My Clients**, **My Trades**, and **My Incentives** are scoped to whoever is logged in — an RM's own book only, enforced by the backend from the JWT, with no `employeeId` parameter the frontend could tamper with to see someone else's data.
+7. Kill `mock-bse-api` entirely — the portal keeps serving the last synced data instantly; the sync banner shows `retrying`/`failed` but no screen breaks or blocks.
+8. As management, open **Sync History** for a full audit trail of every sync attempt, **System Status** for live health of the DB/mock BSE/WebSocket/sync loop, and try **Trigger sync now** / **Pause automatic sync** on the Dashboard.
 
 ## Design notes
 
@@ -69,11 +70,29 @@ Key points, briefly:
 
 ## Enterprise features
 
+### Role-based navigation & authorization model
+
+The portal is built around two roles that get **completely different experiences**, modeled on how a real fintech internal ops portal separates Relationship Managers from Management — not a shared screen with some fields hidden.
+
+| | Employee (Relationship Manager) | Management |
+|---|---|---|
+| Sidebar | Dashboard · My Clients · My Trades · My Incentives · Profile | Dashboard · Clients · Trades · Employees · Mappings · Incentives · Sync History · System Status · Profile |
+| Dashboard | Personal: assigned clients, today's trades, own brokerage/incentive, recent trades/client activity, sync status | Company-wide: totals, today's brokerage, sync health, retry/rows metrics, recent sync jobs, admin actions |
+| Data scope | Only their own mapped clients/trades/incentive — enforced by the backend, not the frontend | Everyone's clients/trades/employees/incentives |
+
+`Sidebar.jsx` (`tabsForRole()`) renders only the tabs a role is allowed to see, and `App.jsx` renders `EmployeeDashboard`/`ManagementDashboard` (two entirely separate components, not one component with conditional fields) on login. This is a UX convenience only — **the frontend is not a security boundary**. Every route above is independently protected on the backend:
+
+- Self-scoped routes (`/api/my-clients`, `/api/my-trades`, `/api/my-incentives`, `/api/profile`, `/api/dashboard`) are reachable by any authenticated role, but every query inside them filters by `req.user.id` pulled from the verified JWT — never from a client-supplied `employeeId`. Passing `?employeeId=EMP999` on `/api/my-trades` as a different employee has no effect; you still only get your own rows.
+- Management-only routes (`/api/clients`, `/api/trades` company-wide, `/api/employees`, `/api/mappings`, `/api/incentives` company-wide, `/api/system`, `/api/sync/*`) are gated by `requireRole('management')` in `server.js` and return `403` for an employee token, full stop — there is no code path that lets an employee token reach these handlers, regardless of what the frontend does or doesn't render.
+- `GET /api/dashboard` is one URL that returns two structurally different payloads depending on `req.user.role` (`getEmployeeDashboard` vs `getManagementDashboard` in `dashboard.js`) — an employee token can never pull the company-wide shape by hitting this endpoint.
+
+If a role is somehow left on a tab it's no longer allowed to see (shouldn't happen outside dev tinkering), `App.jsx` has a guard effect that resets to `Dashboard` on mount/role-change; the backend 403 is what actually prevents data access either way.
+
 ### Authentication
 
-`portal-backend/src/auth.js`. Employees log in with `POST /api/auth/login { employeeId, password }` and get back a signed JWT. Every protected route (everything under `/api/` except `/api/auth/login` and `/api/health`) requires `Authorization: Bearer <token>` — see `requireAuth` in `server.js`. **No endpoint accepts `employeeId` as a query parameter for authorization anymore**; `req.user.id`/`req.user.role`, derived from the verified token, is the only source of identity the server trusts.
+`portal-backend/src/auth.js`. Employees log in with `POST /api/auth/login { employeeId, password }` and get back a signed JWT carrying `{ sub: employeeId, role, name }`. Every protected route (everything under `/api/` except `/api/auth/login` and `/api/health`) requires `Authorization: Bearer <token>` — see `requireAuth` in `server.js`. **No endpoint accepts `employeeId` as a query parameter for authorization anymore**; `req.user.id`/`req.user.role`, derived from the verified token, is the only source of identity the server trusts. Login redirects by role: `role === 'management'` lands on the Management Dashboard, everyone else lands on the Employee Dashboard — never the same dashboard for both.
 
-Roles are `employee` (stored as `rm` — relationship manager — in the seed data) and `management`. `requireRole('management')` gates the sync-administration and sync-history endpoints. `/api/my-clients` and `/api/incentives` are scoped by role inside the handler itself (an RM's own incentive/clients only; management gets everyone's, or one employee's via `?employeeId=` — still just a management-only *filter*, not a way to impersonate another identity).
+Roles are `rm` (Relationship Manager, shown in the UI as "Employee") and `management`. See **Role-based navigation & authorization model** above for exactly which endpoints each role can reach.
 
 Credentials are auto-provisioned: the first time an employee is synced in from the internal-app feed, `ensureCredentials()` (in `syncEngine.js`) creates a `credentials` row with a bcrypt-hashed default password (`DEFAULT_EMPLOYEE_PASSWORD`, default `password123`). This is a demo auth story appropriate for a take-home, not a real user-management system — there's no signup/reset flow.
 
@@ -100,19 +119,23 @@ The background loop and the manual trigger share the same lock, so they can neve
 
 Every sync attempt (per resource, per cycle) is recorded with: id, start/end time, duration, status (`success`/`failed`), retry count, records processed/inserted/updated/failed, and failure reason. `GET /api/sync/history?page=&limit=&resource=` (management only) returns a paginated audit log; the frontend's **Sync History** tab renders it as a table, filterable by resource. A resource pull retries with backoff up to `MAX_SYNC_RETRIES` times before a cycle is marked `failed` rather than retried forever.
 
-### Dashboard (`GET /api/dashboard`, frontend `Dashboard.jsx`)
+### Dashboard (`GET /api/dashboard`, frontend `views/EmployeeDashboard.jsx` + `views/ManagementDashboard.jsx`)
 
-Aggregates total clients/trades/employees/brokerage/incentives plus sync health (current status, last successful sync, retry count, last/average sync duration, rows imported/updated/failed, total retries). Auto-refreshes on any WebSocket `resource:updated` or `sync:status` event, with an 8s poll as a fallback.
+Management sees company totals (clients/trades/employees/brokerage/incentives) plus sync health (current status, last successful sync, retry count, last/average sync duration, rows imported/updated/failed, recent sync jobs) and admin actions (trigger/pause/resume sync). Employees see only their own book: assigned client count, today's trades/brokerage, total brokerage generated, their incentive, recent trades, recent client activity, and sync status — no company-wide figure appears anywhere on that screen. Both auto-refresh on any WebSocket `resource:updated` or `sync:status` event, with an 8s poll as a fallback, and the employee dashboard also shows a transient "new data synced" banner when a push arrives.
 
 ### Pagination
 
-`GET /api/clients`, `/api/trades`, `/api/employees`, and `/api/sync/history` all accept `?page=&limit=` and return `{ data, totalRecords, totalPages, currentPage }` (`portal-backend/src/pagination.js`). The frontend's `Pagination.jsx` component renders Prev/Next controls from that shape.
+`GET /api/clients`, `/api/trades`, `/api/employees`, `/api/my-trades`, and `/api/sync/history` all accept `?page=&limit=` and return `{ data, totalRecords, totalPages, currentPage }` (`portal-backend/src/pagination.js`). The frontend's `Pagination.jsx` component renders Prev/Next controls from that shape.
 
 ### Search & filtering
 
-- Clients: `?q=` (matches name, id, or PAN), plus `?segment=`, `?city=`.
-- Employees: `?q=` (matches name, id, or email), plus `?role=`.
-- Trades: `?symbol=`, `?clientId=`, `?dateFrom=`, `?dateTo=`, plus a general `?q=` across symbol/client id/trade id.
+- Clients (management, `/api/clients`): `?q=` (matches name, id, or PAN), plus `?segment=`, `?city=`, `?employeeId=` (filter by assigned RM).
+- Employees (management, `/api/employees`): `?q=` (matches name, id, or email), plus `?role=`. Each row is enriched with assigned client count, total brokerage/incentive, today's brokerage/trades, and last activity (`managementOverview.js`).
+- Trades (management, `/api/trades`): `?symbol=`, `?clientId=`, `?employeeId=` (via the client→RM mapping), `?dateFrom=`, `?dateTo=`, plus a general `?q=` across symbol/client id/trade id.
+- My Trades (employee, `/api/my-trades`): same shape as above but always scoped to the caller's own clients, plus `?sort=&dir=` against an explicit column allowlist (`myTrades.js`) to keep the sort param injection-safe.
+- Incentives (management, `/api/incentives`): `?q=` across employee name/id; the frontend also offers clickable-header client-side sorting on top of that.
+- Employee ↔ Client Mapping (management, `/api/mappings`): one call returns every RM's client list plus summary stats (total mappings, unmapped clients, avg clients/RM) — no separate search, it's a small enough dataset to browse directly.
+- System Status (management, `/api/system`): live database/mock-BSE/WebSocket/sync-loop health, for diagnosing the underlying pipeline without touching a terminal.
 
 ### Failure simulation (`mock-bse-api`)
 

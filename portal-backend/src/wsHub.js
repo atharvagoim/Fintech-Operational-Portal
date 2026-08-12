@@ -12,6 +12,14 @@ export function initWsHub(server) {
   return wss;
 }
 
+/** Used by the System Status screen. */
+export function getConnectedClientCount() {
+  if (!wss) return 0;
+  let count = 0;
+  for (const client of wss.clients) if (client.readyState === 1) count += 1;
+  return count;
+}
+
 export function broadcast(event) {
   if (!wss) return;
   const payload = JSON.stringify(event);

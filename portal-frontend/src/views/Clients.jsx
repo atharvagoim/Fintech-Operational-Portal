@@ -8,35 +8,47 @@ export default function Clients() {
   const [meta, setMeta] = useState({ totalRecords: 0, totalPages: 1, currentPage: 1 });
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
+  const [employeeId, setEmployeeId] = useState('');
   const [loadedAt, setLoadedAt] = useState(null);
 
   const load = useCallback(() => {
-    api.clients({ page, limit: 25, q }).then((r) => {
+    api.clients({ page, limit: 25, q, employeeId }).then((r) => {
       setClients(r.data);
       setMeta(r);
       setLoadedAt(new Date());
     });
-  }, [page, q]);
+  }, [page, q, employeeId]);
 
   useEffect(load, [load]);
-  useLiveSync((event) => { if (event.type === 'resource:updated' && event.resource === 'clients') load(); });
+  useLiveSync((event) => { if (event.type === 'resource:updated' && (event.resource === 'clients' || event.resource === 'trades')) load(); });
+
+  function updateFilter(setter) {
+    return (e) => { setter(e.target.value); setPage(1); };
+  }
 
   return (
     <div>
       <h2>Clients {loadedAt && <span className="asof"> — updated {loadedAt.toLocaleTimeString()}</span>}</h2>
       <div className="filters">
-        <input
-          placeholder="Search name, client ID, or PAN…"
-          value={q}
-          onChange={(e) => { setQ(e.target.value); setPage(1); }}
-        />
+        <input placeholder="Search name, client ID, or PAN…" value={q} onChange={updateFilter(setQ)} />
+        <input placeholder="Filter by RM employee ID…" value={employeeId} onChange={updateFilter(setEmployeeId)} />
       </div>
       <table>
-        <thead><tr><th>ID</th><th>Name</th><th>Segment</th><th>City</th><th>PAN</th><th>Onboarded</th></tr></thead>
+        <thead>
+          <tr>
+            <th>ID</th><th>Name</th><th>Segment</th><th>City</th>
+            <th>Relationship Manager</th><th>Status</th><th>Trades</th><th>Brokerage</th><th>Last Activity</th>
+          </tr>
+        </thead>
         <tbody>
           {clients.map((c) => (
             <tr key={c.id}>
-              <td>{c.id}</td><td>{c.name}</td><td>{c.segment}</td><td>{c.city}</td><td>{c.pan}</td><td>{c.created_at}</td>
+              <td>{c.id}</td><td>{c.name}</td><td>{c.segment}</td><td>{c.city}</td>
+              <td>{c.assigned_employee_name || <span className="hint">unassigned</span>}</td>
+              <td><span className={`status-pill status-${c.status}`}>{c.status}</span></td>
+              <td>{c.trade_count}</td>
+              <td>₹{c.brokerage.toFixed(2)}</td>
+              <td>{c.last_activity || '—'}</td>
             </tr>
           ))}
         </tbody>

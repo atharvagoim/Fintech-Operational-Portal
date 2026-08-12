@@ -4,11 +4,15 @@ import http from 'node:http';
 import { db } from './db.js';
 import { initWsHub } from './wsHub.js';
 import { startSyncLoop, stopSyncLoop, getSyncStatus, triggerManualSync } from './syncEngine.js';
-import { computeAllIncentives, computeIncentiveFor } from './incentives.js';
+import { computeAllIncentives, computeIncentiveFor, computeMonthlyIncentives, computeTodayFor } from './incentives.js';
 import { login, requireAuth, requireRole } from './auth.js';
 import { parsePagination, paginatedResponse } from './pagination.js';
 import { getSyncHistory, getSyncMetrics } from './syncHistory.js';
-import { getDashboardSummary } from './dashboard.js';
+import { getManagementDashboard, getEmployeeDashboard } from './dashboard.js';
+import { getMyTrades } from './myTrades.js';
+import { getProfile } from './profile.js';
+import { getClientsOverview, getEmployeesOverview, getMappingsOverview } from './managementOverview.js';
+import { getSystemStatus } from './systemStatus.js';
 
 const app = express();
 app.use(cors());
@@ -32,65 +36,44 @@ app.post('/api/auth/login', (req, res) => {
 
 app.get('/api/auth/me', requireAuth, (req, res) => res.json({ user: req.user }));
 
-// Everything below requires a valid JWT.
+// Everything below requires a valid JWT. Two authorization tiers from here on:
+//   - "self-scoped" routes: reachable by ANY authenticated role, but every query
+//     inside them filters by req.user.id - an employee token can only ever see
+//     that employee's own rows, no matter what's passed in the query string.
+//   - "management-only" routes (requireRole('management')): company-wide data.
+//     An employee token gets a 403 here, full stop - there is no code path that
+//     lets an employee reach these handlers.
 app.use('/api', requireAuth);
-
-// ---- Read APIs: every one of these reads only from the local SQLite replica,
-// never live from BSE. That's what keeps them fast and available even if BSE
-// is completely down - they only ever reflect "as of last successful sync". ----
 
 app.get('/api/sync-status', (req, res) => res.json(getSyncStatus()));
 
-app.get('/api/clients', (req, res) => {
-  const { q, segment, city } = req.query;
-  const { page, limit, offset } = parsePagination(req.query);
-  const clauses = [];
-  const params = {};
-  if (q) { clauses.push('(name LIKE @q OR id LIKE @q OR pan LIKE @q)'); params.q = `%${q}%`; }
-  if (segment) { clauses.push('segment = @segment'); params.segment = segment; }
-  if (city) { clauses.push('city = @city'); params.city = city; }
-  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-
-  const total = db.prepare(`SELECT COUNT(*) as c FROM clients ${where}`).get(params).c;
-  const rows = db.prepare(`SELECT * FROM clients ${where} ORDER BY id LIMIT @limit OFFSET @offset`).all({ ...params, limit, offset });
-  res.json(paginatedResponse({ rows, total, page, limit }));
+// ---- Dashboard: same URL, two completely different payloads - never the same
+// data shape (or the same underlying queries) for both roles. ----
+app.get('/api/dashboard', (req, res) => {
+  if (req.user.role === 'management') return res.json(getManagementDashboard());
+  return res.json(getEmployeeDashboard(req.user.id));
 });
 
-app.get('/api/trades', (req, res) => {
-  const { clientId, dateFrom, dateTo, symbol, q } = req.query;
-  const { page, limit, offset } = parsePagination(req.query);
-  const clauses = [];
-  const params = {};
-  if (clientId) { clauses.push('client_id = @clientId'); params.clientId = clientId; }
-  if (dateFrom) { clauses.push('trade_date >= @dateFrom'); params.dateFrom = dateFrom; }
-  if (dateTo) { clauses.push('trade_date <= @dateTo'); params.dateTo = dateTo; }
-  if (symbol) { clauses.push('symbol = @symbol'); params.symbol = symbol; }
-  if (q) { clauses.push('(symbol LIKE @q OR client_id LIKE @q OR id LIKE @q)'); params.q = `%${q}%`; }
-  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-
-  const total = db.prepare(`SELECT COUNT(*) as c FROM trades ${where}`).get(params).c;
-  const rows = db.prepare(`SELECT * FROM trades ${where} ORDER BY trade_date DESC LIMIT @limit OFFSET @offset`).all({ ...params, limit, offset });
-  res.json(paginatedResponse({ rows, total, page, limit }));
+app.get('/api/profile', (req, res) => {
+  const profile = getProfile(req.user.id);
+  if (!profile) return res.status(404).json({ error: 'PROFILE_NOT_FOUND' });
+  res.json(profile);
 });
 
-app.get('/api/employees', (req, res) => {
-  const { q, role } = req.query;
-  const { page, limit, offset } = parsePagination(req.query);
-  const clauses = [];
-  const params = {};
-  if (q) { clauses.push('(name LIKE @q OR id LIKE @q OR email LIKE @q)'); params.q = `%${q}%`; }
-  if (role) { clauses.push('role = @role'); params.role = role; }
-  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+// ---- Self-scoped (Employee) endpoints - identity comes only from req.user.id ----
 
-  const total = db.prepare(`SELECT COUNT(*) as c FROM employees ${where}`).get(params).c;
-  const rows = db.prepare(`SELECT id, name, email, role FROM employees ${where} ORDER BY id LIMIT @limit OFFSET @offset`).all({ ...params, limit, offset });
-  res.json(paginatedResponse({ rows, total, page, limit }));
-});
-
-// Scoped to the authenticated employee - no employeeId query param accepted.
 app.get('/api/my-clients', (req, res) => {
   const data = db.prepare(`
-    SELECT c.* FROM clients c
+    SELECT c.*,
+      COALESCE((SELECT SUM(t.brokerage) FROM trades t WHERE t.client_id = c.id), 0) as brokerage,
+      (SELECT MAX(t.trade_date) FROM trades t WHERE t.client_id = c.id) as last_trade_date,
+      COALESCE((SELECT COUNT(*) FROM trades t WHERE t.client_id = c.id), 0) as trade_count,
+      CASE
+        WHEN (SELECT MAX(t.trade_date) FROM trades t WHERE t.client_id = c.id) IS NULL THEN 'inactive'
+        WHEN (SELECT MAX(t.trade_date) FROM trades t WHERE t.client_id = c.id) >= date('now', '-30 days') THEN 'active'
+        ELSE 'dormant'
+      END as status
+    FROM clients c
     JOIN mappings m ON m.client_id = c.id
     WHERE m.employee_id = ?
     ORDER BY c.id
@@ -98,25 +81,81 @@ app.get('/api/my-clients', (req, res) => {
   res.json({ data });
 });
 
-// Employees see only their own incentive. Management sees everyone's, and may
-// optionally narrow to one employee via ?employeeId= (still server-side scoped
-// by role, not by trusting the caller's own identity from the query string).
-app.get('/api/incentives', (req, res) => {
-  if (req.user.role === 'management') {
-    const { employeeId } = req.query;
-    if (employeeId) {
-      const row = computeIncentiveFor(employeeId);
-      if (!row) return res.status(404).json({ error: 'unknown employee' });
-      return res.json({ scope: 'one', data: [row] });
-    }
-    return res.json({ scope: 'all', data: computeAllIncentives() });
-  }
-  const row = computeIncentiveFor(req.user.id);
-  return res.json({ scope: 'own', data: row ? [row] : [] });
+app.get('/api/my-trades', (req, res) => {
+  res.json(getMyTrades(req.user.id, req.query));
 });
 
-// ---- Dashboard ----
-app.get('/api/dashboard', (req, res) => res.json(getDashboardSummary()));
+app.get('/api/my-incentives', (req, res) => {
+  const current = computeIncentiveFor(req.user.id);
+  const today = computeTodayFor(req.user.id);
+  const monthly = computeMonthlyIncentives(req.user.id, 12);
+  res.json({
+    current,
+    today,
+    monthly,
+    recentChange: monthly.length >= 2 ? Number((monthly[0].incentive - monthly[1].incentive).toFixed(2)) : null,
+  });
+});
+
+// ---- Management-only endpoints: company-wide data, RBAC-gated ----
+
+app.get('/api/clients', requireRole('management'), (req, res) => {
+  res.json(getClientsOverview(req.query));
+});
+
+app.get('/api/trades', requireRole('management'), (req, res) => {
+  const { clientId, employeeId, dateFrom, dateTo, symbol, q } = req.query;
+  const { page, limit, offset } = parsePagination(req.query);
+  const clauses = [];
+  const params = {};
+  const joins = [];
+  if (clientId) { clauses.push('t.client_id = @clientId'); params.clientId = clientId; }
+  if (employeeId) {
+    joins.push('JOIN mappings m ON m.client_id = t.client_id');
+    clauses.push('m.employee_id = @employeeId');
+    params.employeeId = employeeId;
+  }
+  if (dateFrom) { clauses.push('t.trade_date >= @dateFrom'); params.dateFrom = dateFrom; }
+  if (dateTo) { clauses.push('t.trade_date <= @dateTo'); params.dateTo = dateTo; }
+  if (symbol) { clauses.push('t.symbol = @symbol'); params.symbol = symbol; }
+  if (q) { clauses.push('(t.symbol LIKE @q OR t.client_id LIKE @q OR t.id LIKE @q)'); params.q = `%${q}%`; }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const joinSql = joins.join(' ');
+
+  const total = db.prepare(`SELECT COUNT(*) as c FROM trades t ${joinSql} ${where}`).get(params).c;
+  const rows = db.prepare(`
+    SELECT t.* FROM trades t ${joinSql} ${where}
+    ORDER BY t.trade_date DESC LIMIT @limit OFFSET @offset
+  `).all({ ...params, limit, offset });
+  res.json(paginatedResponse({ rows, total, page, limit }));
+});
+
+app.get('/api/employees', requireRole('management'), (req, res) => {
+  res.json(getEmployeesOverview(req.query));
+});
+
+app.get('/api/mappings', requireRole('management'), (req, res) => {
+  res.json(getMappingsOverview());
+});
+
+app.get('/api/incentives', requireRole('management'), (req, res) => {
+  const { employeeId, q } = req.query;
+  if (employeeId) {
+    const row = computeIncentiveFor(employeeId);
+    if (!row) return res.status(404).json({ error: 'unknown employee' });
+    return res.json({ scope: 'one', data: [row] });
+  }
+  let data = computeAllIncentives();
+  if (q) {
+    const needle = q.toLowerCase();
+    data = data.filter((r) => r.name.toLowerCase().includes(needle) || r.employee_id.toLowerCase().includes(needle));
+  }
+  return res.json({ scope: 'all', data });
+});
+
+app.get('/api/system', requireRole('management'), async (req, res) => {
+  res.json(await getSystemStatus());
+});
 
 // ---- Sync administration (management only) ----
 app.post('/api/sync/trigger', requireRole('management'), (req, res) => {

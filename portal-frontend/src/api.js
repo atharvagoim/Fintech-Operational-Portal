@@ -52,11 +52,18 @@ export const api = {
   trades: (params = {}) => get(`/api/trades${toQueryString(params)}`),
   employees: (params = {}) => get(`/api/employees${toQueryString(params)}`),
 
+  // Management-only company-wide views
+  mappings: () => get('/api/mappings'),
+  system: () => get('/api/system'),
+
   // Identity-scoped (no employeeId param - server reads it from the JWT)
   myClients: () => get('/api/my-clients'),
-  incentives: (employeeId) => get(`/api/incentives${toQueryString({ employeeId })}`),
+  myTrades: (params = {}) => get(`/api/my-trades${toQueryString(params)}`),
+  myIncentives: () => get('/api/my-incentives'),
+  incentives: (params = {}) => get(`/api/incentives${toQueryString(params)}`),
+  profile: () => get('/api/profile'),
 
-  // Dashboard
+  // Dashboard (payload shape depends on the caller's role - see server.js)
   dashboard: () => get('/api/dashboard'),
 
   // Sync status/administration

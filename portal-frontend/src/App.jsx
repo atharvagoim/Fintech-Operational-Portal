@@ -3,16 +3,21 @@ import { api } from './api';
 import { useAuth } from './AuthContext';
 import { useLiveSync } from './useLiveSync';
 import Login from './Login';
-import Dashboard from './views/Dashboard';
+import Sidebar, { tabsForRole } from './Sidebar';
+import EmployeeDashboard from './views/EmployeeDashboard';
+import ManagementDashboard from './views/ManagementDashboard';
 import Clients from './views/Clients';
 import Trades from './views/Trades';
 import MyClients from './views/MyClients';
+import MyTrades from './views/MyTrades';
+import MyIncentives from './views/MyIncentives';
 import Employees from './views/Employees';
 import Incentives from './views/Incentives';
+import Mappings from './views/Mappings';
 import SyncHistory from './views/SyncHistory';
+import SystemStatus from './views/SystemStatus';
+import Profile from './views/Profile';
 import './App.css';
-
-const TABS = ['Dashboard', 'Clients', 'Trades', 'My Clients', 'Employees', 'Incentives', 'Sync History'];
 
 export default function App() {
   const { user, logout } = useAuth();
@@ -23,8 +28,20 @@ export default function App() {
 }
 
 function AuthenticatedApp({ user, logout }) {
+  // Login redirection: land on Dashboard, which itself renders a completely
+  // different component per role (see below) - there is no shared "Dashboard"
+  // data between an employee and management, only a shared tab label.
   const [tab, setTab] = useState('Dashboard');
   const [syncStatus, setSyncStatus] = useState(null);
+
+  // If the role ever changes out from under a mounted session (shouldn't happen
+  // outside dev/testing), make sure we never leave the user parked on a tab their
+  // new role can't see.
+  useEffect(() => {
+    const allowed = tabsForRole(user.role);
+    if (!allowed.includes(tab)) setTab('Dashboard');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.role]);
 
   useEffect(() => {
     const poll = () => api.syncStatus().then(setSyncStatus).catch(() => {});
@@ -37,42 +54,45 @@ function AuthenticatedApp({ user, logout }) {
   // Sync status badges update immediately on 'sync:status' pushes, not just the poll.
   useLiveSync((event) => { if (event.type === 'sync:status') api.syncStatus().then(setSyncStatus).catch(() => {}); });
 
-  const visibleTabs = TABS.filter((t) => t !== 'Sync History' || user.role === 'management');
+  const isManagement = user.role === 'management';
 
   return (
-    <div className="app">
-      <header>
-        <h1>Arham Fintech — Internal Operations Portal</h1>
-        <div className="user-info">
-          <span>{user.name} <span className="role-pill">{user.role}</span></span>
-          <button className="logout-btn" onClick={logout}>Log out</button>
-        </div>
-      </header>
+    <div className="app-shell">
+      <Sidebar role={user.role} tab={tab} onSelect={setTab} user={user} onLogout={logout} />
 
-      {syncStatus && (
-        <div className="sync-banner">
-          <SyncBadge label="Clients" state={syncStatus.clients} />
-          <SyncBadge label="Trades" state={syncStatus.trades} />
-          <SyncBadge label="Employees" state={syncStatus.employees} />
-          <SyncBadge label="Mappings" state={syncStatus.mappings} />
-        </div>
-      )}
+      <div className="app-main">
+        {syncStatus && (
+          <div className="sync-banner">
+            <SyncBadge label="Clients" state={syncStatus.clients} />
+            <SyncBadge label="Trades" state={syncStatus.trades} />
+            <SyncBadge label="Employees" state={syncStatus.employees} />
+            <SyncBadge label="Mappings" state={syncStatus.mappings} />
+          </div>
+        )}
 
-      <nav>
-        {visibleTabs.map((t) => (
-          <button key={t} className={t === tab ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>
-        ))}
-      </nav>
+        <main>
+          {tab === 'Dashboard' && (isManagement ? <ManagementDashboard /> : <EmployeeDashboard />)}
 
-      <main>
-        {tab === 'Dashboard' && <Dashboard />}
-        {tab === 'Clients' && <Clients />}
-        {tab === 'Trades' && <Trades />}
-        {tab === 'My Clients' && <MyClients />}
-        {tab === 'Employees' && <Employees />}
-        {tab === 'Incentives' && <Incentives />}
-        {tab === 'Sync History' && user.role === 'management' && <SyncHistory />}
-      </main>
+          {/* Employee-only tabs - unreachable for management since they never appear
+              in the management sidebar, and the backend would 403 a management
+              token calling /api/my-* anyway if it somehow got clicked. */}
+          {!isManagement && tab === 'My Clients' && <MyClients />}
+          {!isManagement && tab === 'My Trades' && <MyTrades />}
+          {!isManagement && tab === 'My Incentives' && <MyIncentives />}
+
+          {/* Management-only tabs - unreachable for employees for the same reason,
+              and every one of these API calls is requireRole('management') server-side. */}
+          {isManagement && tab === 'Clients' && <Clients />}
+          {isManagement && tab === 'Trades' && <Trades />}
+          {isManagement && tab === 'Employees' && <Employees />}
+          {isManagement && tab === 'Mappings' && <Mappings />}
+          {isManagement && tab === 'Incentives' && <Incentives />}
+          {isManagement && tab === 'Sync History' && <SyncHistory />}
+          {isManagement && tab === 'System Status' && <SystemStatus />}
+
+          {tab === 'Profile' && <Profile />}
+        </main>
+      </div>
     </div>
   );
 }
