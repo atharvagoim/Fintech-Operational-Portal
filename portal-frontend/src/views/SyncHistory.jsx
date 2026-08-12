@@ -2,11 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { useLiveSync } from '../useLiveSync';
 import Pagination from '../Pagination';
-
-function fmtMs(ms) {
-  if (ms < 1000) return `${ms} ms`;
-  return `${(ms / 1000).toFixed(1)} s`;
-}
+import { fmtMs } from '../format';
 
 export default function SyncHistory() {
   const [rows, setRows] = useState([]);
@@ -25,8 +21,8 @@ export default function SyncHistory() {
     <div>
       <h2>Sync History</h2>
       <div className="filters">
-        <label>
-          Resource{' '}
+        <label className="filter-label">
+          <span>Resource</span>
           <select value={resource} onChange={(e) => { setResource(e.target.value); setPage(1); }}>
             <option value="">All</option>
             <option value="clients">Clients</option>

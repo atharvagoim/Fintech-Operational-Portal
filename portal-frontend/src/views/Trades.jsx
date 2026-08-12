@@ -36,8 +36,8 @@ export default function Trades() {
         <input placeholder="Client ID (e.g. CL0001)" value={clientId} onChange={updateFilter(setClientId)} />
         <input placeholder="Employee ID (e.g. EMP001)" value={employeeId} onChange={updateFilter(setEmployeeId)} />
         <input placeholder="Symbol (e.g. TCS)" value={symbol} onChange={updateFilter(setSymbol)} />
-        <label>From <input type="date" value={dateFrom} onChange={updateFilter(setDateFrom)} /></label>
-        <label>To <input type="date" value={dateTo} onChange={updateFilter(setDateTo)} /></label>
+        <label className="filter-label"><span>From</span> <input type="date" value={dateFrom} onChange={updateFilter(setDateFrom)} /></label>
+        <label className="filter-label"><span>To</span> <input type="date" value={dateTo} onChange={updateFilter(setDateTo)} /></label>
       </div>
       <table>
         <thead><tr><th>Date</th><th>Client</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Price</th><th>Brokerage</th></tr></thead>

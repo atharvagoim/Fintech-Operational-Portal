@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { useLiveSync } from '../useLiveSync';
 import { ChartCard, TrendChart, BarList, StatusDonut, StatList } from '../charts/Charts';
+import { fmtTime } from '../format';
 
 function StatCard({ label, value, hero }) {
   return (
@@ -10,15 +11,6 @@ function StatCard({ label, value, hero }) {
       <div className="stat-label">{label}</div>
     </div>
   );
-}
-
-// Compact "Aug 13, 4:33 AM" form - the full toLocaleString() (with year and
-// seconds) was long enough to wrap inside the narrow rail's stat-list value
-// column, leaving an orphaned "AM" on its own line.
-function fmtTime(iso) {
-  return iso
-    ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-    : 'never';
 }
 
 // The Relationship Manager's personal dashboard - every number on this page comes

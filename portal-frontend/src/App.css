@@ -87,6 +87,11 @@ th.sortable{cursor:pointer; user-select:none;}
 th.sortable:hover{color:var(--ink-soft);}
 
 .filters{display:flex; gap:12px; margin-bottom:16px; align-items:center; flex-wrap:wrap;}
+/* A bare "Label <input>"/"Label{' '}<select>" only had a single collapsed
+   text-node space between the label text and its control - looked like
+   they were touching. inline-flex + an explicit gap gives real breathing
+   room regardless of the control (input, select, date picker) inside. */
+.filter-label{display:inline-flex; align-items:center; gap:9px; font-size:13.5px; color:var(--ink-soft); font-weight:600;}
 .filters input{
   padding:9px 14px; border-radius:9px; border:1px solid var(--line); font-family:inherit; font-size:13.5px;
   background:var(--card-2); color:var(--ink); transition:border-color .2s var(--ease);
@@ -205,7 +210,11 @@ th.sortable:hover{color:var(--ink-soft);}
 .sidebar-footer .logout-btn{background:transparent; border-color:var(--line); color:var(--ink-soft); width:100%;}
 .sidebar-footer .logout-btn:hover{background:var(--card-2); border-color:var(--line-strong); color:#fff;}
 
-.app-main{flex:1; min-width:0; padding:26px 32px 56px; max-width:1400px;}
+/* No max-width cap - on wide/ultrawide viewports a fixed cap left a large
+   dead margin next to data-dense pages (Sync History, Clients, Trades)
+   that would rather use the extra width for their tables. Dashboards stay
+   readable regardless since their charts/cards are already fluid grids. */
+.app-main{flex:1; min-width:0; padding:26px 32px 56px;}
 main{
   background:var(--card); border-radius:var(--radius); padding:22px 24px; box-shadow:var(--shadow-sm);
   border:1px solid var(--line);

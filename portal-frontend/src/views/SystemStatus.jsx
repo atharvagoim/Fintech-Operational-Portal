@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { useLiveSync } from '../useLiveSync';
+import { fmtMs } from '../format';
 
 function StatusRow({ label, ok, detail }) {
   return (
@@ -10,12 +11,6 @@ function StatusRow({ label, ok, detail }) {
       <span className="status-detail">{detail}</span>
     </div>
   );
-}
-
-function fmtMs(ms) {
-  if (ms == null) return '—';
-  if (ms < 1000) return `${ms} ms`;
-  return `${(ms / 1000).toFixed(1)} s`;
 }
 
 export default function SystemStatus() {

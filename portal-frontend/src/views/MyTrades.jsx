@@ -41,8 +41,8 @@ export default function MyTrades() {
       <div className="filters">
         <input placeholder="Search symbol, client, or trade ID…" value={q} onChange={updateFilter(setQ)} />
         <input placeholder="Symbol (e.g. TCS)" value={symbol} onChange={updateFilter(setSymbol)} />
-        <label>From <input type="date" value={dateFrom} onChange={updateFilter(setDateFrom)} /></label>
-        <label>To <input type="date" value={dateTo} onChange={updateFilter(setDateTo)} /></label>
+        <label className="filter-label"><span>From</span> <input type="date" value={dateFrom} onChange={updateFilter(setDateFrom)} /></label>
+        <label className="filter-label"><span>To</span> <input type="date" value={dateTo} onChange={updateFilter(setDateTo)} /></label>
       </div>
       <table>
         <thead>
