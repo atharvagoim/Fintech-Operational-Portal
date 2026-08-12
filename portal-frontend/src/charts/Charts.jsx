@@ -11,17 +11,14 @@ import { useMemo, useRef, useState } from 'react';
 // or native <title>) and direct end-labels rather than a label per point.
 // ---------------------------------------------------------------------------
 
-const ACCENT = '#9085e9';      // categorical slot 7 "violet", dark step - matches brand
-const ACCENT_SOFT = 'rgba(144,133,233,0.16)';
-const GRID = '#2c2a3d';
-const AXIS = '#3a3752';
-const TEXT_MUTED = '#8b87a8';
-const TEXT_SECONDARY = '#c3c0dc';
+const ACCENT = '#7c6df0';      // matches --violet - restrained, used sparingly
+const GRID = '#212230';
+const AXIS = '#33344a';
 
 export const STATUS_COLORS = {
-  active: '#0ca30c',
-  dormant: '#fab219',
-  inactive: '#8b87a8',
+  active: '#3fb965',
+  dormant: '#e0a53e',
+  inactive: '#6b6d80',
 };
 
 function fmtCompact(n) {
@@ -103,11 +100,11 @@ export function TrendChart({ data, valueKey = 'brokerage', height = 180, color =
         <path d={areaPath} fill="url(#trendFill)" />
         <path d={linePath} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         {/* end marker */}
-        <circle cx={last.x} cy={last.y} r="5" fill={color} stroke="#15131f" strokeWidth="2" />
+        <circle cx={last.x} cy={last.y} r="5" fill={color} stroke="#191a21" strokeWidth="2" />
         {hover && (
           <>
             <line x1={hover.x} x2={hover.x} y1={padT} y2={height - padB} stroke={AXIS} strokeWidth="1" strokeDasharray="3 3" />
-            <circle cx={hover.x} cy={hover.y} r="5" fill={color} stroke="#15131f" strokeWidth="2" />
+            <circle cx={hover.x} cy={hover.y} r="5" fill={color} stroke="#191a21" strokeWidth="2" />
           </>
         )}
       </svg>
