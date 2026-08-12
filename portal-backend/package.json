@@ -1,0 +1,18 @@
+{
+  "name": "portal-backend",
+  "version": "1.0.0",
+  "description": "Internal Operations Portal backend: BSE ingestion orchestrator + REST API + WebSocket push",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "BSE_API_URL=http://localhost:4001 node src/server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "node-fetch": "^3.3.2",
+    "ws": "^8.18.0"
+  }
+}
