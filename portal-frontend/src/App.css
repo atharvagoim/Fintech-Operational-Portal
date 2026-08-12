@@ -47,6 +47,7 @@ h1,h2,h3{letter-spacing:-.01em;}
 h1{font-size:19px; margin:0; font-weight:700;}
 h2{font-size:19px; margin:0 0 16px; font-weight:700; color:var(--ink);}
 h3{font-size:12px; margin:26px 0 12px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.06em;}
+.table-caption{font-size:12px; margin:0 0 10px; color:var(--ink-soft); font-weight:700;}
 select{padding:7px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card-2); color:var(--ink); font-family:inherit;}
 code{background:var(--card-2); padding:2px 6px; border-radius:5px; font-size:12px; color:var(--violet-2);}
 
@@ -64,6 +65,12 @@ code{background:var(--card-2); padding:2px 6px; border-radius:5px; font-size:12p
 .badge.danger{background:rgba(226,99,95,.10); color:#f0938f; border-color:rgba(226,99,95,.18);}
 
 table{width:100%; border-collapse:collapse; font-size:13.5px;}
+/* Used for the two side-by-side tables in the dashboard's main column, where
+   each only gets ~half of an already rail-narrowed width - smaller type and
+   tighter padding keep every column header readable instead of clipping. */
+table.table-compact{font-size:12px;}
+table.table-compact th, table.table-compact td{padding:8px 7px; white-space:nowrap;}
+table.table-compact th{font-size:9.5px;}
 th,td{text-align:left; padding:11px 12px; border-bottom:1px solid var(--line);}
 th{
   position:sticky; top:0; background:var(--card);
@@ -163,9 +170,13 @@ th.sortable:hover{color:var(--ink-soft);}
 .sidebar-brand-title{font-size:14px; font-weight:700; color:#fff; letter-spacing:-.01em;}
 .sidebar-brand-subtitle{font-size:11px; color:var(--muted); margin-top:2px; font-weight:500;}
 
-.sidebar-nav{display:flex; flex-direction:column; gap:1px; padding:14px 10px; flex:1; overflow-y:auto;}
+.sidebar-nav{display:flex; flex-direction:column; padding:10px 10px 14px; flex:1; overflow-y:auto;}
+.sidebar-group{display:flex; flex-direction:column; gap:1px; margin-bottom:6px;}
+.sidebar-group-label{
+  padding:12px 13px 5px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#5f6178;
+}
 .sidebar-nav button{
-  text-align:left; padding:9px 13px; border-radius:8px; border:none; border-left:2px solid transparent; background:transparent;
+  text-align:left; padding:8px 13px; border-radius:8px; border:none; border-left:2px solid transparent; background:transparent;
   color:#9b9db0; cursor:pointer; font-size:13.5px; font-weight:600; font-family:inherit;
   transition:background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
 }
@@ -200,6 +211,17 @@ main{
 .stat-card:hover{border-color:var(--line-strong);}
 .stat-value{font-size:21px; font-weight:700; letter-spacing:-.01em; color:var(--ink);}
 .stat-label{font-size:11.5px; color:var(--muted); margin-top:5px; font-weight:600;}
+
+/* The one figure a dashboard leads with - same card, just wider and a touch
+   larger, with a flat top accent (no glow) instead of shouting via color. */
+.stat-card.stat-hero{
+  grid-column:span 2; background:var(--card-2); border-top:2px solid var(--violet);
+  display:flex; flex-direction:column; justify-content:center;
+}
+.stat-card.stat-hero .stat-value{font-size:30px;}
+.stat-card.stat-hero .stat-label{font-size:12px;}
+@media (max-width:480px){.stat-card.stat-hero{grid-column:span 1;}}
+
 .admin-actions{margin-top:10px;}
 .admin-actions button{
   padding:9px 16px; border-radius:9px; border:1px solid var(--line); background:var(--card-2); color:var(--ink); cursor:pointer;
@@ -207,9 +229,40 @@ main{
 }
 .admin-actions button:hover:not(:disabled){border-color:var(--line-strong); background:var(--card-3);}
 .admin-actions button:disabled{opacity:.5; cursor:default;}
+/* Stacked variant for the dashboard rail - a narrow column reads better as a
+   vertical control stack than a wrapped row of three buttons. */
+.admin-actions.stacked .filters{flex-direction:column; align-items:stretch;}
+.admin-actions.stacked button{width:100%;}
 
 .dash-columns{display:grid; grid-template-columns:1fr 1fr; gap:20px;}
+.dash-columns > div{min-width:0; overflow-x:auto;}
 @media (max-width:900px){.dash-columns{grid-template-columns:1fr;}}
+
+/* ---- Dashboard main/rail split ----
+   A wide primary column (trend chart + activity tables) beside a narrower
+   rail of secondary breakdowns and controls - the same pattern as the
+   panels either side of a Stripe/Linear-style dashboard, rather than every
+   card stacked full-width in one long column. */
+.dash-grid{display:grid; grid-template-columns:1fr 296px; gap:18px; align-items:start; margin-top:4px;}
+@media (max-width:1050px){.dash-grid{grid-template-columns:1fr;}}
+.dash-main{display:flex; flex-direction:column; min-width:0;}
+.dash-main > h3:first-child{margin-top:2px;}
+.dash-rail{display:flex; flex-direction:column; gap:14px;}
+.rail-card{
+  background:var(--card-2); border:1px solid var(--line); border-radius:12px; padding:17px 18px 15px;
+}
+.rail-card h4{font-size:13px; font-weight:700; color:var(--ink); margin:0 0 2px;}
+.rail-card .chart-panel-sub{margin-bottom:12px;}
+.rail-card .admin-actions{margin-top:0;}
+
+.stat-list{margin:0;}
+.stat-list-row{
+  display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+  padding:8px 0; border-bottom:1px solid var(--line); font-size:12.5px;
+}
+.stat-list-row:last-child{border-bottom:none; padding-bottom:0;}
+.stat-list-row dt{color:var(--muted); font-weight:600;}
+.stat-list-row dd{margin:0; color:var(--ink); font-weight:700; font-variant-numeric:tabular-nums; text-align:right;}
 
 .sync-notice{
   background:var(--card-2);
@@ -232,10 +285,6 @@ main{
 /* ============================================================
    Analytics — chart panels
    ============================================================ */
-/* auto-fit rather than a fixed column count - guarantees every panel keeps
-   enough width for its bars/labels regardless of how many sit in the row
-   (3 on the employee dashboard, 4 with sync duration on management's). */
-.chart-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin:14px 0 22px;}
 
 .chart-panel{
   background:var(--card-2);

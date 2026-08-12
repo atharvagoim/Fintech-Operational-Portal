@@ -195,6 +195,22 @@ export function StatusDonut({ data }) {
   );
 }
 
+/** Compact label/value rows - used in the dashboard rail where a full stat-card
+    grid would be too wide (sync health, sync status), so density matters more
+    than the large stat-tile treatment used for headline KPIs. */
+export function StatList({ items }) {
+  return (
+    <dl className="stat-list">
+      {items.map((it) => (
+        <div className="stat-list-row" key={it.label}>
+          <dt>{it.label}</dt>
+          <dd>{it.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** Compact vertical bar trend for sync durations - single hue, most recent run emphasized. */
 export function DurationBars({ data }) {
   const max = Math.max(1, ...data.map((d) => d.duration_ms));

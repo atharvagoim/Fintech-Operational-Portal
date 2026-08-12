@@ -3,15 +3,31 @@
 // the tab simply doesn't exist in their sidebar. The real enforcement is still on
 // the backend (every management route is requireRole('management')); this is just
 // so an employee is never even shown a link to something they'd get a 403 from.
-const EMPLOYEE_TABS = ['Dashboard', 'My Clients', 'My Trades', 'My Incentives', 'Profile'];
-const MANAGEMENT_TABS = ['Dashboard', 'Clients', 'Trades', 'Employees', 'Mappings', 'Incentives', 'Sync History', 'System Status', 'Profile'];
+//
+// Grouped rather than one flat list of nine buttons - matches how the data itself
+// is grouped (overview vs. the record-level screens vs. operations/account).
+const EMPLOYEE_GROUPS = [
+  { label: 'Overview', tabs: ['Dashboard'] },
+  { label: 'My Work', tabs: ['My Clients', 'My Trades', 'My Incentives'] },
+  { label: 'Account', tabs: ['Profile'] },
+];
+const MANAGEMENT_GROUPS = [
+  { label: 'Overview', tabs: ['Dashboard'] },
+  { label: 'Records', tabs: ['Clients', 'Trades', 'Employees', 'Mappings', 'Incentives'] },
+  { label: 'Operations', tabs: ['Sync History', 'System Status'] },
+  { label: 'Account', tabs: ['Profile'] },
+];
+
+function groupsForRole(role) {
+  return role === 'management' ? MANAGEMENT_GROUPS : EMPLOYEE_GROUPS;
+}
 
 export function tabsForRole(role) {
-  return role === 'management' ? MANAGEMENT_TABS : EMPLOYEE_TABS;
+  return groupsForRole(role).flatMap((g) => g.tabs);
 }
 
 export default function Sidebar({ role, tab, onSelect, user, onLogout }) {
-  const tabs = tabsForRole(role);
+  const groups = groupsForRole(role);
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -28,8 +44,13 @@ export default function Sidebar({ role, tab, onSelect, user, onLogout }) {
       </div>
 
       <nav className="sidebar-nav">
-        {tabs.map((t) => (
-          <button key={t} className={t === tab ? 'active' : ''} onClick={() => onSelect(t)}>{t}</button>
+        {groups.map((g) => (
+          <div className="sidebar-group" key={g.label}>
+            <div className="sidebar-group-label">{g.label}</div>
+            {g.tabs.map((t) => (
+              <button key={t} className={t === tab ? 'active' : ''} onClick={() => onSelect(t)}>{t}</button>
+            ))}
+          </div>
         ))}
       </nav>
 
