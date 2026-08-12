@@ -261,8 +261,16 @@ main{
   padding:8px 0; border-bottom:1px solid var(--line); font-size:12.5px;
 }
 .stat-list-row:last-child{border-bottom:none; padding-bottom:0;}
-.stat-list-row dt{color:var(--muted); font-weight:600;}
-.stat-list-row dd{margin:0; color:var(--ink); font-weight:700; font-variant-numeric:tabular-nums; text-align:right;}
+/* dt keeps its natural wrap (labels like "Last successful sync" break cleanly
+   across two lines); dd stays on one line and never wraps mid-value - a long
+   value instead shrinks its column share first via flex-shrink, which reads
+   far better than an orphaned trailing word ("AM") on its own right-aligned
+   line. */
+.stat-list-row dt{color:var(--muted); font-weight:600; flex:1 1 auto; min-width:0;}
+.stat-list-row dd{
+  margin:0; color:var(--ink); font-weight:700; font-variant-numeric:tabular-nums;
+  text-align:right; white-space:nowrap; flex:0 0 auto;
+}
 
 .sync-notice{
   background:var(--card-2);

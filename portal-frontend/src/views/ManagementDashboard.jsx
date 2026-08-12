@@ -18,8 +18,13 @@ function fmtMs(ms) {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
+// Compact "Aug 13, 4:33 AM" form - the full toLocaleString() (with year and
+// seconds) was long enough to wrap inside the narrow rail's stat-list value
+// column, leaving an orphaned "AM" on its own line.
 function fmtTime(iso) {
-  return iso ? new Date(iso).toLocaleString() : 'never';
+  return iso
+    ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : 'never';
 }
 
 const HEALTH_LABEL = { healthy: 'Healthy', degraded: 'Degraded', unhealthy: 'Unhealthy' };

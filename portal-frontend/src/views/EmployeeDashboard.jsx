@@ -12,8 +12,13 @@ function StatCard({ label, value, hero }) {
   );
 }
 
+// Compact "Aug 13, 4:33 AM" form - the full toLocaleString() (with year and
+// seconds) was long enough to wrap inside the narrow rail's stat-list value
+// column, leaving an orphaned "AM" on its own line.
 function fmtTime(iso) {
-  return iso ? new Date(iso).toLocaleString() : 'never';
+  return iso
+    ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : 'never';
 }
 
 // The Relationship Manager's personal dashboard - every number on this page comes
