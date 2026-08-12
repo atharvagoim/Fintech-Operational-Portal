@@ -13,7 +13,9 @@ Live links (once deployed): see `docs/links.md`.
 
 ## Quick start (local)
 
-Requires Node 18+.
+Requires **Node 22.5+** (uses the built-in `node:sqlite` module — no native/C++ build tools needed, and it installs identically on macOS, Windows, and Linux). Check with `node -v`; if you're below 22.5, install the latest 22.x LTS first.
+
+Commands below work the same in bash/zsh/PowerShell/cmd — env vars are set via `cross-env` inside the npm scripts, not typed inline, so there's nothing shell-specific to adjust.
 
 ### 1. Mock BSE API (Part A)
 
@@ -24,16 +26,16 @@ npm run seed      # seeds ~350 clients, ~5000 trades, 20 employees, mappings
 npm run dev        # runs with a 15s pull delay (fast for local dev)
 # npm start        # runs with the real 10-minute delay
 ```
-Runs on `http://localhost:4001`. Env vars: see `.env.example` (`MOCK_PULL_DELAY_MS`, `MOCK_FAILURE_RATE`).
+Runs on `http://localhost:4001`. Env vars: see `.env.example` (`MOCK_PULL_DELAY_MS`, `MOCK_FAILURE_RATE`) — copy it to `.env` and adjust, or edit the `dev`/`start` scripts in `package.json` directly.
 
 ### 2. Portal backend (Part B backend)
 
 ```bash
 cd portal-backend
 npm install
-BSE_API_URL=http://localhost:4001 MOCK_PULL_DELAY_HINT_MS=15000 npm start
+npm run dev
 ```
-Runs on `http://localhost:4000`. On boot it starts syncing immediately (see `src/syncEngine.js`) and keeps a local SQLite copy (`portal.sqlite`) of everything the portal serves.
+Runs on `http://localhost:4000`, pointed at `mock-bse-api` on `:4001` with a matching 15s delay hint. On boot it starts syncing immediately (see `src/syncEngine.js`) and keeps a local SQLite copy (`portal.sqlite`) of everything the portal serves. Use `npm start` (no delay hint override) once you switch `mock-bse-api` to the real 10-minute delay.
 
 ### 3. Portal frontend (Part B frontend)
 

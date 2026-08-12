@@ -1,6 +1,6 @@
 // Seeds the mock BSE database with a few hundred clients, a few thousand trades,
 // ~20 employees and employee-client mappings. Idempotent: wipes and re-seeds.
-import { db } from './db.js';
+import { db, runInTransaction } from './db.js';
 import { nanoid } from 'nanoid';
 
 const CLIENT_COUNT = 350;
@@ -23,7 +23,7 @@ function randomDateWithinDays(days) {
 }
 
 function seed() {
-  const tx = db.transaction(() => {
+  runInTransaction(() => {
     db.exec('DELETE FROM mappings; DELETE FROM trades; DELETE FROM clients; DELETE FROM employees;');
 
     // Employees: ~20, 3 of them management, rest RMs with an incentive rate.
@@ -85,8 +85,6 @@ function seed() {
 
     console.log(`Seeded ${employees.length} employees, ${CLIENT_COUNT} clients, ${tradeCount} trades, ${CLIENT_COUNT} mappings.`);
   });
-
-  tx();
 }
 
 seed();

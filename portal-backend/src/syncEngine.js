@@ -7,7 +7,7 @@
 // logical pull. That keeps BSE traffic proportional to actual pull duration rather
 // than to wall-clock time, and it's what lets requirement 2 (live screen updates)
 // work without the frontend ever polling either.
-import { db } from './db.js';
+import { db, runInTransaction } from './db.js';
 import { broadcast } from './wsHub.js';
 import {
   startClientsPull, startTradesPull, getPullStatus, getPullResult,
@@ -72,18 +72,16 @@ const upsertMapping = db.prepare(`
 // values, and a full re-pull safely reconciles the whole table in one transaction.
 function ingestClients(rows) {
   const ts = now();
-  const tx = db.transaction((items) => {
-    for (const c of items) upsertClient.run({ ...c, synced_at: ts });
+  runInTransaction(() => {
+    for (const c of rows) upsertClient.run({ ...c, synced_at: ts });
   });
-  tx(rows);
 }
 
 function ingestTrades(rows) {
   const ts = now();
-  const tx = db.transaction((items) => {
-    for (const t of items) upsertTrade.run({ ...t, synced_at: ts });
+  runInTransaction(() => {
+    for (const t of rows) upsertTrade.run({ ...t, synced_at: ts });
   });
-  tx(rows);
 }
 
 async function syncEmployeesAndMappings() {
@@ -92,11 +90,10 @@ async function syncEmployeesAndMappings() {
   try {
     const [employees, mappings] = await Promise.all([fetchEmployees(), fetchMappings()]);
     const ts = now();
-    const tx = db.transaction(() => {
+    runInTransaction(() => {
       for (const e of employees) upsertEmployee.run({ ...e, synced_at: ts });
       for (const m of mappings) upsertMapping.run({ employee_id: m.employee_id, client_id: m.client_id, synced_at: ts });
     });
-    tx();
     updateState('employees', { status: 'idle', last_success_at: ts, consecutive_failures: 0 });
     updateState('mappings', { status: 'idle', last_success_at: ts, consecutive_failures: 0 });
     broadcast({ type: 'resource:updated', resource: 'employees', syncedAt: ts });

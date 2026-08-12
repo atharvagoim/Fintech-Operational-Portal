@@ -2,6 +2,8 @@
 
 Push this repo to GitHub first (`git remote add origin <your-repo-url> && git push -u origin main`), then create three separate services on [render.com](https://render.com), all pointing at that same repo.
 
+⚠️ For both `mock-bse-api` and `portal-backend`, set the Render service's Node version to **22.x** (Render reads this from an `engines.node` field in `package.json`, already set in both, but double-check the "Node Version" setting in the service's Environment tab too). Both use the built-in `node:sqlite` module rather than a native addon, specifically so there's no compiled-binary mismatch to debug on Render's build machines.
+
 ## 1. Mock BSE API (`mock-bse-api/`)
 
 New → Web Service → connect the repo.

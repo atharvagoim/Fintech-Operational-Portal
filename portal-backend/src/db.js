@@ -1,12 +1,16 @@
-import Database from 'better-sqlite3';
+// Uses Node's built-in SQLite module (node:sqlite, stable since Node 22) instead of
+// a native addon like better-sqlite3. This avoids native compilation entirely - no
+// node-gyp, no prebuilt-binary lookup, no Visual Studio / Xcode build tools required
+// on the machine running this - it just works with any Node 22+ install.
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.PORTAL_DB_PATH || path.join(__dirname, '..', 'portal.sqlite');
 
-export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
+export const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL;');
 
 // This is the portal's own local read-replica of BSE + internal-app data.
 // Every screen in Part B reads ONLY from here, never live from BSE - that's what
@@ -68,5 +72,19 @@ CREATE TABLE IF NOT EXISTS sync_state (
 const resources = ['clients', 'trades', 'employees', 'mappings'];
 const insertState = db.prepare(`INSERT OR IGNORE INTO sync_state (resource, status, consecutive_failures) VALUES (?, 'idle', 0)`);
 for (const r of resources) insertState.run(r);
+
+// node:sqlite has no built-in db.transaction() helper (unlike better-sqlite3) -
+// this is the manual equivalent, used anywhere multiple writes must be atomic.
+export function runInTransaction(fn) {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
 
 export default db;
