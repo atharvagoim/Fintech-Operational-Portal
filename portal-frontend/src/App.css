@@ -175,7 +175,14 @@ th.sortable:hover{color:var(--ink-soft);}
 .sidebar-brand-title{font-size:14px; font-weight:700; color:#fff; letter-spacing:-.01em;}
 .sidebar-brand-subtitle{font-size:11px; color:var(--muted); margin-top:2px; font-weight:500;}
 
-.sidebar-nav{display:flex; flex-direction:column; padding:10px 10px 14px; flex:1; overflow-y:auto;}
+/* No flex:1 stretch here on purpose - letting the nav grow to fill the
+   sidebar's full 100vh height pushed the footer all the way to the bottom
+   of the viewport, leaving a large dead gap between the last nav link and
+   the user/logout footer whenever the tab list is short. Sizing to content
+   keeps the footer directly under the nav; any leftover vertical space is
+   unused sidebar background below the footer instead of an awkward void
+   in the middle. */
+.sidebar-nav{display:flex; flex-direction:column; padding:10px 10px 14px; overflow-y:auto;}
 .sidebar-group{display:flex; flex-direction:column; gap:1px; margin-bottom:6px;}
 .sidebar-group-label{
   padding:12px 13px 5px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#5f6178;
@@ -259,6 +266,19 @@ main{
 .rail-card h4{font-size:13px; font-weight:700; color:var(--ink); margin:0 0 2px;}
 .rail-card .chart-panel-sub{margin-bottom:12px;}
 .rail-card .admin-actions{margin-top:0;}
+
+/* Sync administration + Sync health - a wide two-up row below the main
+   dash-grid, not squeezed into the 296px rail. Extra card padding and a
+   larger button gap than the generic .rail-card default so the button
+   stack and stat rows both get proper breathing room. */
+.sync-columns{display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px;}
+.sync-columns .rail-card{padding:22px 24px 24px;}
+.sync-columns .rail-card h4{font-size:14px; margin-bottom:4px;}
+.sync-columns .admin-actions.stacked .filters{gap:12px; margin-top:14px; margin-bottom:0;}
+.sync-columns .admin-actions.stacked button{padding:12px 16px;}
+.sync-columns .admin-actions .hint{margin-top:12px;}
+.sync-columns .stat-list-row{padding:10px 0; font-size:13px;}
+@media (max-width:700px){.sync-columns{grid-template-columns:1fr;}}
 
 .stat-list{margin:0;}
 .stat-list-row{

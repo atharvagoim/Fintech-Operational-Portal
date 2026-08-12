@@ -133,33 +133,39 @@ export default function ManagementDashboard() {
               </ChartCard>
             </>
           )}
+        </div>
+      </div>
 
-          <div className="rail-card">
-            <h4>Sync health</h4>
-            <StatList
-              items={[
-                { label: 'Current status', value: sync.currentSyncStatus },
-                { label: 'Last successful sync', value: fmtTime(sync.lastSuccessfulSync?.ended_at) },
-                { label: 'Failed syncs', value: sync.failedRuns },
-                { label: 'Retry count (last run)', value: sync.retryCount },
-                { label: 'Avg sync duration', value: fmtMs(sync.avgSyncDurationMs) },
-                { label: 'Rows imported', value: sync.rowsImported },
-                { label: 'Rows updated', value: sync.rowsUpdated },
-              ]}
-            />
-          </div>
-
-          <div className="rail-card">
-            <h4>Sync administration</h4>
-            <div className="admin-actions stacked">
-              <div className="filters">
-                <button disabled={busy} onClick={() => runAction(api.triggerSync, 'Sync started.')}>Trigger sync now</button>
-                <button disabled={busy} onClick={() => runAction(api.pauseSync, 'Automatic sync paused.')}>Pause automatic sync</button>
-                <button disabled={busy} onClick={() => runAction(api.resumeSync, 'Automatic sync resumed.')}>Resume automatic sync</button>
-              </div>
-              {actionMessage && <p className="hint">{actionMessage}</p>}
+      {/* Sync administration/health get a wide two-column row of their own
+          rather than living in the narrow 296px rail - both a button stack
+          and a 7-row stat list need real width to breathe, and squeezed into
+          the rail they read as cramped/jumbled. */}
+      <div className="sync-columns">
+        <div className="rail-card">
+          <h4>Sync administration</h4>
+          <div className="admin-actions stacked">
+            <div className="filters">
+              <button disabled={busy} onClick={() => runAction(api.triggerSync, 'Sync started.')}>Trigger sync now</button>
+              <button disabled={busy} onClick={() => runAction(api.pauseSync, 'Automatic sync paused.')}>Pause automatic sync</button>
+              <button disabled={busy} onClick={() => runAction(api.resumeSync, 'Automatic sync resumed.')}>Resume automatic sync</button>
             </div>
+            {actionMessage && <p className="hint">{actionMessage}</p>}
           </div>
+        </div>
+
+        <div className="rail-card">
+          <h4>Sync health</h4>
+          <StatList
+            items={[
+              { label: 'Current status', value: sync.currentSyncStatus },
+              { label: 'Last successful sync', value: fmtTime(sync.lastSuccessfulSync?.ended_at) },
+              { label: 'Failed syncs', value: sync.failedRuns },
+              { label: 'Retry count (last run)', value: sync.retryCount },
+              { label: 'Avg sync duration', value: fmtMs(sync.avgSyncDurationMs) },
+              { label: 'Rows imported', value: sync.rowsImported },
+              { label: 'Rows updated', value: sync.rowsUpdated },
+            ]}
+          />
         </div>
       </div>
     </div>
