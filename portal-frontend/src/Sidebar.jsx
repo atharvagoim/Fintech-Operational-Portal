@@ -15,7 +15,12 @@ export default function Sidebar({ role, tab, onSelect, user, onLogout }) {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <div className="sidebar-brand-mark">AF</div>
+        <div className="sidebar-brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M3 12L9 6L13 10L21 2" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M15 2H21V8" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
         <div>
           <div className="sidebar-brand-title">Arham Fintech</div>
           <div className="sidebar-brand-subtitle">{role === 'management' ? 'Operations Portal' : 'RM Workspace'}</div>
