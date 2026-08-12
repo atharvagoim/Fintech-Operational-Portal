@@ -56,5 +56,12 @@ flowchart LR
 ## Explicit trade-offs (given the take-home time-box)
 
 - Sync engine state (retry counts, job ids) is in-process, not persisted across a `portal-backend` restart — acceptable for a mock/demo; a production version would persist orchestrator state so a restart mid-retry doesn't lose backoff context.
-- "Viewing as employee" is a plain dropdown, not real authentication — out of scope per the brief (UI polish/feature count aren't evaluated), but the read APIs already scope data by `employeeId`/`role` server-side the way real auth-gated endpoints would.
 - Trades are re-pulled in full each cycle rather than incrementally (e.g. "since last trade id") — fine at this data volume; see `scaling-100x.md` for how this changes at scale.
+- The sync mutex (`syncLock.js`) is a single in-process flag, correct for the single Node process this runs as; at multi-instance scale it would need to move to a distributed lock (e.g. Postgres advisory lock, Redis `SETNX`) — see `scaling-100x.md`.
+
+## Addendum: authentication, staging, and audit (see `README.md` → "Enterprise features" for full detail)
+
+- **Auth**: JWT-based login (`POST /api/auth/login`), `requireAuth`/`requireRole` middleware. Every protected route derives identity from the verified token (`req.user`), never from a client-supplied `employeeId` query param — this closes the trust gap a query-param-based scheme would have.
+- **Staging import**: pulls land in `clients_staging`/`trades_staging`, get validated as a whole batch, and only reach production via one atomic commit transaction — see `staging.js`. This is what makes the new BSE failure modes (`partial_response`, `corrupted_payload`) safe to inject: they're caught before production ever sees them.
+- **Sync locking**: `syncLock.js` is a simple in-process mutex shared by the automatic loop and the manual trigger endpoint, so at most one sync cycle runs at a time (`HTTP 409` otherwise).
+- **Audit trail**: `sync_runs` records every attempt (success or failed) with timing and row counts, queryable via `GET /api/sync/history`.

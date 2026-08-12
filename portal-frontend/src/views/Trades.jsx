@@ -1,36 +1,46 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { useLiveSync } from '../useLiveSync';
+import Pagination from '../Pagination';
 
 export default function Trades() {
   const [trades, setTrades] = useState([]);
+  const [meta, setMeta] = useState({ totalRecords: 0, totalPages: 1, currentPage: 1 });
+  const [page, setPage] = useState(1);
   const [clientId, setClientId] = useState('');
+  const [symbol, setSymbol] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [loadedAt, setLoadedAt] = useState(null);
 
   const load = useCallback(() => {
-    api.trades({ clientId, dateFrom, dateTo }).then((r) => {
+    api.trades({ page, limit: 25, clientId, symbol, dateFrom, dateTo }).then((r) => {
       setTrades(r.data);
+      setMeta(r);
       setLoadedAt(new Date());
     });
-  }, [clientId, dateFrom, dateTo]);
+  }, [page, clientId, symbol, dateFrom, dateTo]);
 
   useEffect(load, [load]);
-  useLiveSync((event) => { if (event.resource === 'trades') load(); });
+  useLiveSync((event) => { if (event.type === 'resource:updated' && event.resource === 'trades') load(); });
+
+  function updateFilter(setter) {
+    return (e) => { setter(e.target.value); setPage(1); };
+  }
 
   return (
     <div>
-      <h2>Trades ({trades.length}){loadedAt && <span className="asof"> — updated {loadedAt.toLocaleTimeString()}</span>}</h2>
+      <h2>Trades {loadedAt && <span className="asof"> — updated {loadedAt.toLocaleTimeString()}</span>}</h2>
       <div className="filters">
-        <input placeholder="Client ID (e.g. CL0001)" value={clientId} onChange={(e) => setClientId(e.target.value)} />
-        <label>From <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></label>
-        <label>To <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></label>
+        <input placeholder="Client ID (e.g. CL0001)" value={clientId} onChange={updateFilter(setClientId)} />
+        <input placeholder="Symbol (e.g. TCS)" value={symbol} onChange={updateFilter(setSymbol)} />
+        <label>From <input type="date" value={dateFrom} onChange={updateFilter(setDateFrom)} /></label>
+        <label>To <input type="date" value={dateTo} onChange={updateFilter(setDateTo)} /></label>
       </div>
       <table>
         <thead><tr><th>Date</th><th>Client</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Price</th><th>Brokerage</th></tr></thead>
         <tbody>
-          {trades.slice(0, 500).map((t) => (
+          {trades.map((t) => (
             <tr key={t.id}>
               <td>{t.trade_date}</td><td>{t.client_id}</td><td>{t.symbol}</td><td>{t.side}</td>
               <td>{t.quantity}</td><td>{t.price}</td><td>{t.brokerage}</td>
@@ -38,7 +48,7 @@ export default function Trades() {
           ))}
         </tbody>
       </table>
-      {trades.length > 500 && <p className="hint">Showing first 500 of {trades.length} matching trades.</p>}
+      <Pagination currentPage={meta.currentPage} totalPages={meta.totalPages} totalRecords={meta.totalRecords} onPageChange={setPage} />
     </div>
   );
 }

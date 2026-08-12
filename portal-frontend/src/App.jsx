@@ -1,47 +1,51 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { useAuth } from './AuthContext';
+import { useLiveSync } from './useLiveSync';
+import Login from './Login';
+import Dashboard from './views/Dashboard';
 import Clients from './views/Clients';
 import Trades from './views/Trades';
 import MyClients from './views/MyClients';
 import Employees from './views/Employees';
 import Incentives from './views/Incentives';
+import SyncHistory from './views/SyncHistory';
 import './App.css';
 
-const TABS = ['Clients', 'Trades', 'My Clients', 'Employees', 'Incentives'];
+const TABS = ['Dashboard', 'Clients', 'Trades', 'My Clients', 'Employees', 'Incentives', 'Sync History'];
 
 export default function App() {
-  const [employees, setEmployees] = useState([]);
-  const [employeeId, setEmployeeId] = useState('');
-  const [tab, setTab] = useState('Clients');
-  const [syncStatus, setSyncStatus] = useState(null);
+  const { user, logout } = useAuth();
 
-  useEffect(() => { api.employees().then((r) => setEmployees(r.data)); }, []);
+  if (!user) return <Login />;
+
+  return <AuthenticatedApp user={user} logout={logout} />;
+}
+
+function AuthenticatedApp({ user, logout }) {
+  const [tab, setTab] = useState('Dashboard');
+  const [syncStatus, setSyncStatus] = useState(null);
 
   useEffect(() => {
     const poll = () => api.syncStatus().then(setSyncStatus).catch(() => {});
     poll();
-    // This is a UI status refresh only (how fresh is our data), not a data-fetch
-    // poll - actual data updates arrive over the WebSocket, not this timer.
+    // Fallback poll only - real-time updates arrive over the WebSocket below.
     const id = setInterval(poll, 5000);
     return () => clearInterval(id);
   }, []);
 
-  const currentEmployee = employees.find((e) => e.id === employeeId) || null;
+  // Sync status badges update immediately on 'sync:status' pushes, not just the poll.
+  useLiveSync((event) => { if (event.type === 'sync:status') api.syncStatus().then(setSyncStatus).catch(() => {}); });
+
+  const visibleTabs = TABS.filter((t) => t !== 'Sync History' || user.role === 'management');
 
   return (
     <div className="app">
       <header>
         <h1>Arham Fintech — Internal Operations Portal</h1>
-        <div className="employee-picker">
-          <label>
-            Viewing as:{' '}
-            <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-              <option value="">— select employee —</option>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>{e.name} ({e.role})</option>
-              ))}
-            </select>
-          </label>
+        <div className="user-info">
+          <span>{user.name} <span className="role-pill">{user.role}</span></span>
+          <button className="logout-btn" onClick={logout}>Log out</button>
         </div>
       </header>
 
@@ -55,25 +59,35 @@ export default function App() {
       )}
 
       <nav>
-        {TABS.map((t) => (
+        {visibleTabs.map((t) => (
           <button key={t} className={t === tab ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>
         ))}
       </nav>
 
       <main>
+        {tab === 'Dashboard' && <Dashboard />}
         {tab === 'Clients' && <Clients />}
         {tab === 'Trades' && <Trades />}
-        {tab === 'My Clients' && <MyClients currentEmployee={currentEmployee} />}
+        {tab === 'My Clients' && <MyClients />}
         {tab === 'Employees' && <Employees />}
-        {tab === 'Incentives' && <Incentives currentEmployee={currentEmployee} />}
+        {tab === 'Incentives' && <Incentives />}
+        {tab === 'Sync History' && user.role === 'management' && <SyncHistory />}
       </main>
     </div>
   );
 }
 
+const STATUS_CLASS = {
+  idle: 'ok',
+  completed: 'ok',
+  running: 'busy',
+  retrying: 'warn',
+  failed: 'danger',
+};
+
 function SyncBadge({ label, state }) {
   if (!state) return null;
-  const cls = state.status === 'idle' ? 'ok' : state.status === 'retrying' ? 'warn' : 'busy';
+  const cls = STATUS_CLASS[state.status] || 'busy';
   const asOf = state.last_success_at ? new Date(state.last_success_at).toLocaleTimeString() : 'never';
   return (
     <span className={`badge ${cls}`}>

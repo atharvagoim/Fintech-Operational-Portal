@@ -1,13 +1,27 @@
 // Simulates the real BSE feed's behaviour: a pull takes 5-10 minutes (configurable),
-// and about 20% of pulls fail partway through and must be retried by the caller.
-// Because the underlying network kills any single HTTP request after 30s, pulls are
-// modelled as async jobs: POST /bse/pulls/* returns immediately with a job id, and the
-// caller polls GET /bse/pulls/:id (a cheap, fast call) until the job is done.
+// and roughly FAILURE_RATE of pulls fail in one of several distinct ways that a real
+// unreliable upstream might exhibit - not just "resets mid-pull". Because the
+// underlying network kills any single HTTP request after 30s, pulls are modelled as
+// async jobs: POST /bse/pulls/* returns immediately with a job id, and the caller
+// polls GET /bse/pulls/:id (a cheap, fast call) until the job is done.
 import { nanoid } from 'nanoid';
 import { db } from './db.js';
 
 const DEFAULT_DELAY_MS = Number(process.env.MOCK_PULL_DELAY_MS || 10 * 60 * 1000); // 10 min
 const FAILURE_RATE = Number(process.env.MOCK_FAILURE_RATE ?? 0.2);
+
+// Every mode below is injected somewhere a real flaky upstream could plausibly
+// misbehave. 'mid_pull' is enacted entirely inside this module (the job itself
+// transitions to 'failed' partway through). The other four are enacted by
+// server.js when GET /bse/pulls/:id/result is called for a job carrying that mode
+// - see FAILURE_MODES.md-equivalent comments in server.js for exactly what each
+// one does at the HTTP layer.
+export const ALL_FAILURE_MODES = ['mid_pull', 'timeout', 'http500', 'connection_drop', 'partial_response', 'corrupted_payload'];
+const ENABLED_FAILURE_MODES = (process.env.MOCK_FAILURE_MODES || ALL_FAILURE_MODES.join(','))
+  .split(',')
+  .map((m) => m.trim())
+  .filter((m) => ALL_FAILURE_MODES.includes(m));
+const failureModes = ENABLED_FAILURE_MODES.length ? ENABLED_FAILURE_MODES : ALL_FAILURE_MODES;
 
 // In-memory job table. A restart loses in-flight jobs, which is realistic for a
 // "mock external vendor" - the real BSE API would behave the same way from our POV.
@@ -29,16 +43,19 @@ function computeTrades({ clientId, dateFrom, dateTo } = {}) {
 
 /**
  * Starts a pull job. Returns the job record immediately (job is 'pending').
- * The job transitions pending -> running -> succeeded|failed on its own clock,
- * with a random failure point injected roughly FAILURE_RATE of the time.
+ * The job transitions pending -> running -> succeeded|failed on its own clock.
+ * Roughly FAILURE_RATE of jobs are pre-assigned a random failure mode from
+ * MOCK_FAILURE_MODES; 'mid_pull' plays out here, the rest play out at result-fetch
+ * time (see server.js).
  */
 export function startPull(type, params = {}, opts = {}) {
   const id = nanoid(10);
   const delayMs = Math.max(1, Number(opts.delayMs) || DEFAULT_DELAY_MS);
   const willFail = Math.random() < FAILURE_RATE;
-  // If it's going to fail, fail at a random point between 20%-90% of the way through
+  const failureMode = willFail ? failureModes[Math.floor(Math.random() * failureModes.length)] : null;
+  // If it's a mid-pull failure, pick a random point 20%-90% of the way through
   // ("mid-pull"), so retries have to cope with genuinely partial work.
-  const failAtMs = willFail ? delayMs * (0.2 + Math.random() * 0.7) : null;
+  const failAtMs = failureMode === 'mid_pull' ? delayMs * (0.2 + Math.random() * 0.7) : null;
 
   const job = {
     id,
@@ -51,6 +68,7 @@ export function startPull(type, params = {}, opts = {}) {
     error: null,
     resultCount: null,
     delayMs,
+    failureMode, // null | 'mid_pull' | 'timeout' | 'http500' | 'connection_drop' | 'partial_response' | 'corrupted_payload'
   };
   jobs.set(id, job);
 
@@ -93,6 +111,9 @@ export function getJob(id) {
   return jobs.get(id) || null;
 }
 
+/** Full, uncorrupted data for a succeeded job - used by server.js, which then
+ * decides (based on job.failureMode) whether to actually hand this back intact,
+ * truncate it, corrupt it, or not respond at all. */
 export function getJobResult(id) {
   const job = jobs.get(id);
   if (!job) return { error: 'NOT_FOUND' };
@@ -101,4 +122,4 @@ export function getJobResult(id) {
   return { data };
 }
 
-export const config = { DEFAULT_DELAY_MS, FAILURE_RATE };
+export const config = { DEFAULT_DELAY_MS, FAILURE_RATE, FAILURE_MODES: failureModes };

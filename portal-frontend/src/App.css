@@ -9,6 +9,7 @@ select { padding: 6px 10px; border-radius: 6px; border: 1px solid #ccc; }
 .badge.ok { background: #d7f4dd; color: #14532d; }
 .badge.warn { background: #fde8d0; color: #7a3e00; }
 .badge.busy { background: #dbeafe; color: #1e3a8a; }
+.badge.danger { background: #fde0e0; color: #7a1212; }
 nav { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
 nav button { padding: 8px 14px; border-radius: 8px; border: 1px solid #ccc; background: white; cursor: pointer; }
 nav button.active { background: #1d4ed8; color: white; border-color: #1d4ed8; }
@@ -20,3 +21,38 @@ th { position: sticky; top: 0; background: white; }
 .filters input { padding: 5px 8px; border-radius: 6px; border: 1px solid #ccc; }
 .asof { font-weight: normal; font-size: 12px; color: #666; }
 .hint { font-size: 12px; color: #666; }
+
+/* Auth */
+.login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f5f6f8; }
+.login-card { background: white; padding: 32px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); width: 320px; display: flex; flex-direction: column; gap: 14px; }
+.login-card h1 { margin: 0; font-size: 20px; }
+.login-subtitle { margin: 0; color: #666; font-size: 13px; }
+.login-card label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #444; }
+.login-card input { padding: 8px 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px; }
+.login-card button { padding: 9px; border-radius: 8px; border: none; background: #1d4ed8; color: white; font-size: 14px; cursor: pointer; }
+.login-card button:disabled { opacity: 0.6; cursor: default; }
+.login-error { color: #b91c1c; font-size: 13px; margin: 0; }
+
+.user-info { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.role-pill { background: #e6e6e6; border-radius: 10px; padding: 2px 8px; font-size: 11px; margin-left: 4px; text-transform: capitalize; }
+.logout-btn { padding: 6px 12px; border-radius: 6px; border: 1px solid #ccc; background: white; cursor: pointer; font-size: 12px; }
+
+/* Dashboard */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin: 12px 0 20px; }
+.stat-card { background: #f8f9fb; border: 1px solid #eee; border-radius: 10px; padding: 14px; }
+.stat-value { font-size: 22px; font-weight: 600; }
+.stat-label { font-size: 12px; color: #666; margin-top: 4px; }
+.admin-actions { margin-top: 8px; }
+.admin-actions button { padding: 8px 14px; border-radius: 8px; border: 1px solid #ccc; background: white; cursor: pointer; }
+.admin-actions button:disabled { opacity: 0.6; cursor: default; }
+
+/* Pagination */
+.pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12px; color: #666; }
+.pagination-buttons { display: flex; gap: 8px; }
+.pagination-buttons button { padding: 5px 12px; border-radius: 6px; border: 1px solid #ccc; background: white; cursor: pointer; }
+.pagination-buttons button:disabled { opacity: 0.4; cursor: default; }
+.pagination-info { font-size: 12px; color: #666; margin-top: 12px; }
+
+/* Sync history */
+.row-failed { background: #fff5f5; }
+.failure-reason { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

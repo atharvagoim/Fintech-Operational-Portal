@@ -58,15 +58,80 @@ CREATE TABLE IF NOT EXISTS mappings (
 
 -- One row per resource type; tracks the state of the ingestion pipeline so the UI
 -- can show "data as of ..." and so the orchestrator knows what to do after a restart.
+-- status: 'idle' | 'running' | 'retrying' | 'failed' | 'completed'
 CREATE TABLE IF NOT EXISTS sync_state (
   resource TEXT PRIMARY KEY,     -- 'clients' | 'trades' | 'employees' | 'mappings'
-  status TEXT NOT NULL,          -- 'idle' | 'pulling' | 'retrying' | 'error'
+  status TEXT NOT NULL,
   last_success_at TEXT,
   last_attempt_at TEXT,
   last_error TEXT,
   consecutive_failures INTEGER NOT NULL DEFAULT 0,
   current_job_id TEXT
 );
+
+-- Login credentials for the portal, keyed to the employee id synced from the
+-- internal-app feed. Auto-provisioned (see syncEngine.js) the first time an
+-- employee is seen, with a default password - this is a demo auth story, not a
+-- real user-management system, but it's enough to back real JWT issuance/checks.
+CREATE TABLE IF NOT EXISTS credentials (
+  employee_id TEXT PRIMARY KEY,
+  password_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+-- Staging tables: BSE pulls land here first, get validated as a whole batch, and
+-- only get copied into the real clients/trades tables in one atomic transaction
+-- once validation passes. If a pull or validation fails, the staging rows for that
+-- batch are discarded and production data is left completely untouched - readers
+-- never see a partially-imported table.
+CREATE TABLE IF NOT EXISTS clients_staging (
+  batch_id TEXT NOT NULL,
+  id TEXT,
+  name TEXT,
+  pan TEXT,
+  segment TEXT,
+  city TEXT,
+  created_at TEXT,
+  raw TEXT NOT NULL,
+  valid INTEGER NOT NULL DEFAULT 0,
+  reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_clients_staging_batch ON clients_staging(batch_id);
+
+CREATE TABLE IF NOT EXISTS trades_staging (
+  batch_id TEXT NOT NULL,
+  id TEXT,
+  client_id TEXT,
+  symbol TEXT,
+  side TEXT,
+  quantity INTEGER,
+  price REAL,
+  brokerage REAL,
+  trade_date TEXT,
+  raw TEXT NOT NULL,
+  valid INTEGER NOT NULL DEFAULT 0,
+  reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_trades_staging_batch ON trades_staging(batch_id);
+
+-- Audit trail of every sync attempt (one row per resource pull-to-completion or
+-- pull-to-gave-up), for the Sync History screen and the dashboard's metrics.
+CREATE TABLE IF NOT EXISTS sync_runs (
+  id TEXT PRIMARY KEY,
+  resource TEXT NOT NULL,             -- 'clients' | 'trades' | 'employees' | 'mappings'
+  trigger TEXT NOT NULL,              -- 'auto' | 'manual'
+  status TEXT NOT NULL,                -- 'success' | 'failed'
+  started_at TEXT NOT NULL,
+  ended_at TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  records_processed INTEGER NOT NULL DEFAULT 0,
+  records_inserted INTEGER NOT NULL DEFAULT 0,
+  records_updated INTEGER NOT NULL DEFAULT 0,
+  records_failed INTEGER NOT NULL DEFAULT 0,
+  failure_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sync_runs_started ON sync_runs(started_at DESC);
 `);
 
 const resources = ['clients', 'trades', 'employees', 'mappings'];

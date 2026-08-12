@@ -15,6 +15,8 @@ New → Web Service → connect the repo.
 - **Environment variables:**
   - `MOCK_PULL_DELAY_MS` = `600000` (10 min — the real target; use a smaller value like `60000` temporarily if you want faster demo cycles, then set it back before submitting)
   - `MOCK_FAILURE_RATE` = `0.2`
+  - `MOCK_FAILURE_MODES` = `mid_pull,timeout,http500,connection_drop,partial_response,corrupted_payload` (or a subset, to demo specific failure types)
+  - `MOCK_TIMEOUT_HANG_MS` = `20000`
 - Note the public URL Render gives you, e.g. `https://arham-mock-bse.onrender.com`.
 
 ## 2. Portal backend (`portal-backend/`)
@@ -28,6 +30,10 @@ New → Web Service → same repo.
 - **Environment variables:**
   - `BSE_API_URL` = the mock BSE API URL from step 1 (e.g. `https://arham-mock-bse.onrender.com`)
   - `MOCK_PULL_DELAY_HINT_MS` = same value you set for `MOCK_PULL_DELAY_MS` above
+  - `JWT_SECRET` = a real random string (do not use the local-dev default)
+  - `JWT_EXPIRES_IN` = `8h`
+  - `DEFAULT_EMPLOYEE_PASSWORD` = `password123` (or whatever you want the demo login password to be)
+  - `MAX_SYNC_RETRIES` = `6`
 - Note this service's URL too, e.g. `https://arham-portal-backend.onrender.com`. WebSocket path is `/ws` on this same host (`wss://arham-portal-backend.onrender.com/ws`).
 
 ⚠️ Render's free web services sleep after inactivity and cold-start on the next request — the first pull after a cold start will take longer than usual. This doesn't affect correctness (retries handle it), just demo timing; mention it in the video if it comes up.

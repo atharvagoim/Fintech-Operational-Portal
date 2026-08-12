@@ -8,9 +8,13 @@ app.use(cors());
 app.use(express.json());
 
 const PORT = process.env.PORT || 4001;
+// How long the 'timeout' failure mode hangs before responding - deliberately
+// longer than the portal backend's own client-side call timeout (15s), so the
+// caller aborts first and experiences an actual timeout, not a slow-but-complete response.
+const TIMEOUT_MODE_HANG_MS = Number(process.env.MOCK_TIMEOUT_HANG_MS || 20000);
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, defaultPullDelayMs: config.DEFAULT_DELAY_MS, failureRate: config.FAILURE_RATE });
+  res.json({ ok: true, defaultPullDelayMs: config.DEFAULT_DELAY_MS, failureRate: config.FAILURE_RATE, failureModes: config.FAILURE_MODES });
 });
 
 // ---- BSE Exchange API (slow, unreliable): async pull pattern ----
@@ -37,12 +41,57 @@ app.get('/bse/pulls/:id', (req, res) => {
   res.json(job);
 });
 
-// Fetch the result once status === 'succeeded'.
+// Fetch the result once status === 'succeeded'. This is where the four "response
+// layer" failure modes get enacted (mid_pull already played out earlier, inside
+// the job's own lifecycle in pullEngine.js) - each mirrors a real-world way an
+// upstream integration can misbehave even after saying "your data is ready":
+//   timeout           - never responds; the caller's own request eventually aborts
+//   http500           - a 500 with no usable body, as if the gateway choked
+//   connection_drop   - the TCP connection is destroyed mid-response
+//   partial_response  - fewer records than the job's own resultCount promised
+//   corrupted_payload - some records are missing fields / wrong types
 app.get('/bse/pulls/:id/result', (req, res) => {
-  const result = getJobResult(req.params.id);
-  if (result.error === 'NOT_FOUND') return res.status(404).json(result);
-  if (result.error === 'NOT_READY') return res.status(409).json(result);
-  res.json(result);
+  const job = getJob(req.params.id);
+  if (!job) return res.status(404).json({ error: 'NOT_FOUND' });
+  if (job.status !== 'succeeded') return res.status(409).json({ error: 'NOT_READY', status: job.status });
+
+  const mode = job.failureMode;
+
+  if (mode === 'timeout') {
+    const timer = setTimeout(() => {
+      if (!res.writableEnded) res.json(getJobResult(job.id));
+    }, TIMEOUT_MODE_HANG_MS);
+    req.on('close', () => clearTimeout(timer));
+    return;
+  }
+
+  if (mode === 'http500') {
+    return res.status(500).json({ error: 'BSE_INTERNAL_ERROR', message: 'Internal error at the exchange gateway' });
+  }
+
+  if (mode === 'connection_drop') {
+    res.socket.destroy();
+    return;
+  }
+
+  const result = getJobResult(job.id);
+
+  if (mode === 'partial_response' && Array.isArray(result.data)) {
+    const keep = Math.max(0, Math.floor(result.data.length * (0.3 + Math.random() * 0.4)));
+    return res.json({ data: result.data.slice(0, keep) });
+  }
+
+  if (mode === 'corrupted_payload' && Array.isArray(result.data) && result.data.length > 0) {
+    const corrupted = result.data.map((row, i) => {
+      if (i % 7 !== 0) return row; // corrupt roughly 1 in 7 records
+      const bad = { ...row };
+      delete bad.id; // strip a required field - the portal's validation must catch this
+      return bad;
+    });
+    return res.json({ data: corrupted });
+  }
+
+  return res.json(result);
 });
 
 // ---- Internal application API (fast, reliable, no pull needed) ----
@@ -55,5 +104,5 @@ app.get('/internal/mappings', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Mock BSE API listening on :${PORT} (default pull delay ${config.DEFAULT_DELAY_MS}ms, failure rate ${config.FAILURE_RATE})`);
+  console.log(`Mock BSE API listening on :${PORT} (default pull delay ${config.DEFAULT_DELAY_MS}ms, failure rate ${config.FAILURE_RATE}, modes: ${config.FAILURE_MODES.join(', ')})`);
 });
