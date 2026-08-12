@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { useLiveSync } from '../useLiveSync';
+import { ChartCard, TrendChart, BarList, StatusDonut, DurationBars } from '../charts/Charts';
 
 function StatCard({ label, value }) {
   return (
@@ -55,7 +56,7 @@ export default function ManagementDashboard() {
 
   if (!data) return <p>Loading dashboard…</p>;
 
-  const { totals, today, sync, recentActivity, systemHealth } = data;
+  const { totals, today, sync, recentActivity, systemHealth, charts } = data;
 
   return (
     <div>
@@ -81,6 +82,26 @@ export default function ManagementDashboard() {
         <StatCard label="Rows Imported" value={sync.rowsImported} />
         <StatCard label="Rows Updated" value={sync.rowsUpdated} />
       </div>
+
+      {charts && (
+        <>
+          <h3>Analytics</h3>
+          <div className="chart-grid">
+            <ChartCard title="Company brokerage, last 14 days" subtitle="All clients" right={<span className="chart-total">{charts.revenueTrend.reduce((s, d) => s + d.brokerage, 0).toLocaleString(undefined, { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })}</span>}>
+              <TrendChart data={charts.revenueTrend} />
+            </ChartCard>
+            <ChartCard title="Client mix" subtitle="By activity status">
+              <StatusDonut data={charts.clientStatus} />
+            </ChartCard>
+            <ChartCard title="Top symbols" subtitle="By brokerage generated">
+              <BarList data={charts.topSymbols} />
+            </ChartCard>
+            <ChartCard title="Sync duration" subtitle={`Last ${charts.syncDurationTrend.length} runs`}>
+              <DurationBars data={charts.syncDurationTrend} />
+            </ChartCard>
+          </div>
+        </>
+      )}
 
       <div className="dash-columns">
         <div>

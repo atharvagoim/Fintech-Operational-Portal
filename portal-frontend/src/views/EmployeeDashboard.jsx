@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { useLiveSync } from '../useLiveSync';
+import { ChartCard, TrendChart, BarList, StatusDonut } from '../charts/Charts';
 
 function StatCard({ label, value }) {
   return (
@@ -48,6 +49,23 @@ export default function EmployeeDashboard() {
         <StatCard label="My Incentive" value={`₹${data.myIncentive.toLocaleString()}`} />
         <StatCard label="Today's Brokerage" value={`₹${data.today.brokerage.toLocaleString()}`} />
       </div>
+
+      {data.charts && (
+        <>
+          <h3>Analytics</h3>
+          <div className="chart-grid">
+            <ChartCard title="Brokerage, last 14 days" subtitle="Your book only" right={<span className="chart-total">{data.charts.revenueTrend.reduce((s, d) => s + d.brokerage, 0).toLocaleString(undefined, { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })}</span>}>
+              <TrendChart data={data.charts.revenueTrend} />
+            </ChartCard>
+            <ChartCard title="Client mix" subtitle="By activity status">
+              <StatusDonut data={data.charts.clientStatus} />
+            </ChartCard>
+            <ChartCard title="Top symbols" subtitle="By brokerage generated">
+              <BarList data={data.charts.topSymbols} />
+            </ChartCard>
+          </div>
+        </>
+      )}
 
       <div className="dash-columns">
         <div>
