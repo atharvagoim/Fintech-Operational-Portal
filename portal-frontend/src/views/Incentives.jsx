@@ -45,7 +45,7 @@ export default function Incentives() {
 
   return (
     <div>
-      <h2>Incentives — {scope === 'all' ? 'All Employees (Management view)' : user?.name}</h2>
+      <h2>Incentives — {scope === 'all' ? 'All Employees' : user?.name}</h2>
       {scope === 'all' && (
         <div className="filters">
           <input placeholder="Search employee name or ID…" value={q} onChange={(e) => setQ(e.target.value)} />
