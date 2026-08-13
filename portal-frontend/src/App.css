@@ -206,13 +206,6 @@ th.sortable:hover{color:var(--ink-soft);}
 .sidebar-brand-title{font-size:14px; font-weight:700; color:#fff; letter-spacing:-.01em;}
 .sidebar-brand-subtitle{font-size:11px; color:var(--muted); margin-top:2px; font-weight:500;}
 
-/* No flex:1 stretch here on purpose - letting the nav grow to fill the
-   sidebar's full 100vh height pushed the footer all the way to the bottom
-   of the viewport, leaving a large dead gap between the last nav link and
-   the user/logout footer whenever the tab list is short. Sizing to content
-   keeps the footer directly under the nav; any leftover vertical space is
-   unused sidebar background below the footer instead of an awkward void
-   in the middle. */
 .sidebar-nav{display:flex; flex-direction:column; padding:10px 10px 14px; overflow-y:auto;}
 .sidebar-group{display:flex; flex-direction:column; gap:1px; margin-bottom:6px;}
 .sidebar-group-label{
@@ -228,7 +221,11 @@ th.sortable:hover{color:var(--ink-soft);}
   background:var(--violet-wash); color:var(--violet-2); border-left-color:var(--violet);
 }
 
-.sidebar-footer{padding:18px 18px 20px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:14px;}
+/* margin-top:auto (rather than stretching .sidebar-nav) pins this to the
+   bottom of the sidebar's 100vh column without forcing the nav list itself
+   to grow - the nav still sizes to its own content and scrolls internally
+   if it's ever too tall to fit above the footer. */
+.sidebar-footer{padding:18px 18px 20px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:14px; margin-top:auto;}
 /* Name and role pill are two separate block-level divs with no gap rule of
    their own, so they were rendering flush against each other with zero
    space between - flex + gap gives the name/pill pair real vertical
