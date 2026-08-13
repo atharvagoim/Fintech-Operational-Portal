@@ -156,7 +156,60 @@ All configurable via env vars on `mock-bse-api` — see `.env.example`.
 
 The sync banner (every screen) and the Dashboard both reflect five explicit states — `idle`, `running`, `retrying`, `failed`, `completed` — pushed live over the existing WebSocket (`{ type: 'sync:status', resource, status }`) whenever a resource's state changes, not just on a poll. Metrics (rows imported/updated/failed, retry count, average/last sync duration) are computed from `sync_runs` via `GET /api/sync/metrics` (also folded into `/api/dashboard`).
 
-## New environment variables
+## Testing (`portal-backend`)
+
+The backend has an automated test suite covering authentication/authorization, the retry/backoff engine, the staging→validate→commit pipeline, duplicate-trade prevention, incentive calculations, the sync lock, partial-import rollback, every REST route, both dashboards, the WebSocket hub, and four full end-to-end sync scenarios. It does **not** touch `mock-bse-api` or `portal-frontend`.
+
+### Framework
+
+[Vitest](https://vitest.dev/) + [Supertest](https://github.com/ladjs/supertest) (HTTP endpoint assertions against the Express app in-process, no real port bound). Config: `portal-backend/vitest.config.js`.
+
+### Folder structure
+
+```
+portal-backend/tests/
+  helpers/        shared test infrastructure (see below)
+  auth/           login, password hashing, requireAuth/requireRole middleware
+  staging/        field validation, staging→commit, duplicate/UPSERT, partial-import rollback
+  sync/           sync lock, sync history/metrics, retry & backoff logic
+  incentives/     brokerage/incentive computation, determinism, edge cases
+  dashboard/      management + employee dashboard aggregation and scoping
+  websocket/      the real ws hub against a real (ephemeral) HTTP server + real ws client
+  routes/         supertest coverage of every Express route (status codes, authz, pagination, filtering, sorting, response shape)
+  integration/    four end-to-end scenarios chaining sync → DB → dashboard → WebSocket
+```
+
+`tests/helpers/` provides: `setupEnv.js` (a Vitest `setupFiles` entry, re-run fresh per test file — gives every test file its own isolated temp SQLite database via `PORTAL_DB_PATH`, plus test-safe `JWT_SECRET`/`MAX_SYNC_RETRIES`/etc., cleaned up in `afterAll`), `fixtures.js` (`resetDb()` and two seed helpers — `seedEmployees()` and `seedStandard()`, a deterministic dataset with documented expected brokerage/incentive totals), `authHelpers.js` (signs tokens for each seeded role), and `appHelper.js` (builds a fresh Express app per test file via `createApp()` from `src/app.js`, with zero side effects — no listening socket, no background sync loop — so supertest can exercise routes in isolation).
+
+### Running tests
+
+```bash
+cd portal-backend
+npm install        # installs vitest/supertest alongside the existing deps
+npm test            # run the full suite once
+npm run test:watch  # re-run on file changes
+```
+
+### Coverage
+
+```bash
+npm run test:coverage
+```
+
+Generates a terminal summary plus an HTML report at `portal-backend/coverage/index.html` (also `lcov.info` for CI tooling). Thresholds are enforced in `vitest.config.js` (80% lines/statements/functions, 70% branches) — the run fails if the suite drops below them. `src/bseClient.js` (the thin HTTP client for the *real* mock-BSE service) reports low coverage by design: every test mocks it out via `vi.mock()` so no test ever makes a real network call; its correctness is instead exercised manually against a running `mock-bse-api`.
+
+### Mocking strategy
+
+- `src/bseClient.js` is mocked with `vi.mock()` in every test that exercises the sync engine — no test ever makes a real network call, so the suite is deterministic and fast regardless of network conditions.
+- Exponential backoff (up to 30s per retry) is fast-forwarded with `vi.useFakeTimers()` + `vi.advanceTimersByTimeAsync()` rather than waited out in real time.
+- The WebSocket hub tests (`tests/websocket/wsHub.test.js`) and the sync-flow integration test deliberately do **not** mock `ws` or the HTTP server — they run a real ephemeral (port-0) server and a real `ws` client, since the hub's entire job is correctly wiring real sockets together.
+- Each test file gets its own temporary SQLite database (via `PORTAL_DB_PATH`, generated fresh per file by `setupEnv.js`), so tests never leak data across files and can run with Vitest's default per-file isolation.
+
+### Integration testing
+
+`tests/integration/syncFlow.integration.test.js` chains multiple subsystems together the way a real sync actually plays out, covering: (1) a successful sync landing in the DB, updating the dashboard, and broadcasting live over WebSocket to a connected client; (2) a transient BSE failure that retries and then succeeds, with the dashboard eventually reflecting the synced data; (3) a batch that fails staging validation being fully rolled back, with previously-synced data left completely untouched; (4) two concurrent sync triggers, where only one acquires the lock and the other is rejected.
+
+
 
 **`portal-backend/.env`** (see `.env.example`):
 - `JWT_SECRET` — signing secret for issued JWTs (set a real random value outside local dev)
