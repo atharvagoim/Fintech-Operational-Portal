@@ -1,0 +1,24 @@
+{
+  "name": "vexa-fintech-portal",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w @portal/api\" \"npm run dev -w @portal/web\"",
+    "dev:bse": "python -m uvicorn app.main:app --reload --app-dir services/bse-data-service --port 8000",
+    "build": "npm run build -w @portal/web",
+    "test": "npm run test -w @portal/api",
+    "lint": "npm run lint -w @portal/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "dependencies": {
+    "ll": "^1.2.0"
+  }
+}

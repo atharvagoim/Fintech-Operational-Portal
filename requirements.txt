@@ -1,0 +1,7 @@
+# Installed by Vercel for api/bse.py. Runtime part of
+# services/bse-data-service/requirements.txt - keep the two in step.
+fastapi>=0.115,<1
+bse>=3.3,<4
+cachetools>=5,<9
+pydantic>=2.7,<3
+python-dotenv>=1,<2

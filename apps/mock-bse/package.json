@@ -1,0 +1,13 @@
+{
+  "name": "@portal/mock-bse",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Stateless mock of the BSE exchange feed + internal-app endpoints",
+  "type": "module",
+  "main": "src/app.js",
+  "exports": "./src/app.js",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}

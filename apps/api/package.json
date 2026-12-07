@@ -1,0 +1,29 @@
+{
+  "name": "@portal/api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/serverApp.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=../../.env src/server.js",
+    "dev": "node --env-file-if-exists=../../.env --watch src/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@portal/mock-bse": "1.0.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "nanoid": "^5.0.7",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "@vitest/coverage-v8": "^4.1.10",
+    "supertest": "^7.2.2",
+    "vitest": "^4.1.10"
+  }
+}

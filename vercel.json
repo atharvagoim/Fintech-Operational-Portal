@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/index.js": { "maxDuration": 60, "excludeFiles": "node_modules/@electric-sql/**" },
+    "api/bse.py": { "maxDuration": 30, "includeFiles": "services/bse-data-service/app/**" }
+  },
+  "rewrites": [
+    { "source": "/api/bse/(.*)", "destination": "/api/bse" },
+    { "source": "/api/(.*)", "destination": "/api/index" }
+  ]
+}

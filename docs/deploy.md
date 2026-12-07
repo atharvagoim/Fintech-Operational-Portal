@@ -1,56 +1,53 @@
-# Deploying to Render (free tier)
+# Deploying to Vercel + Supabase
 
-Push this repo to GitHub first (`git remote add origin <your-repo-url> && git push -u origin main`), then create three separate services on [render.com](https://render.com), all pointing at that same repo.
+One Vercel project serves the web app, the API, the mock BSE feed and the Python market data service. Supabase holds the data.
 
-⚠️ For both `mock-bse-api` and `portal-backend`, set the Render service's Node version to **22.x** (Render reads this from an `engines.node` field in `package.json`, already set in both, but double-check the "Node Version" setting in the service's Environment tab too). Both use the built-in `node:sqlite` module rather than a native addon, specifically so there's no compiled-binary mismatch to debug on Render's build machines.
+## 1. Create the database
 
-## 1. Mock BSE API (`mock-bse-api/`)
+1. At [supabase.com](https://supabase.com), create a new project and save the database password.
+2. Click **Connect** and copy the **Transaction pooler** connection string (port `6543`).
+3. Replace `[YOUR-PASSWORD]`. URL-encode special characters (`@` becomes `%40`, `#` becomes `%23`).
 
-New → Web Service → connect the repo.
+No SQL to run: the app creates its tables on the first request, with Row Level Security enabled so Supabase's public REST API cannot read them.
 
-- **Root Directory:** `mock-bse-api`
-- **Build Command:** `npm install && npm run seed`
-- **Start Command:** `npm start`
-- **Instance type:** Free
-- **Environment variables:**
-  - `MOCK_PULL_DELAY_MS` = `600000` (10 min — the real target; use a smaller value like `60000` temporarily if you want faster demo cycles, then set it back before submitting)
-  - `MOCK_FAILURE_RATE` = `0.2`
-  - `MOCK_FAILURE_MODES` = `mid_pull,timeout,http500,connection_drop,partial_response,corrupted_payload` (or a subset, to demo specific failure types)
-  - `MOCK_TIMEOUT_HANG_MS` = `20000`
-- Note the public URL Render gives you, e.g. `https://arham-mock-bse.onrender.com`.
+## 2. Fill in `.env`
 
-## 2. Portal backend (`portal-backend/`)
+Paste the connection string into `DATABASE_URL`. If you only have `.env.example`, copy it to `.env` and set `JWT_SECRET` to a long random string:
 
-New → Web Service → same repo.
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
 
-- **Root Directory:** `portal-backend`
-- **Build Command:** `npm install`
-- **Start Command:** `npm start`
-- **Instance type:** Free
-- **Environment variables:**
-  - `BSE_API_URL` = the mock BSE API URL from step 1 (e.g. `https://arham-mock-bse.onrender.com`)
-  - `MOCK_PULL_DELAY_HINT_MS` = same value you set for `MOCK_PULL_DELAY_MS` above
-  - `JWT_SECRET` = a real random string (do not use the local-dev default)
-  - `JWT_EXPIRES_IN` = `8h`
-  - `DEFAULT_EMPLOYEE_PASSWORD` = `password123` (or whatever you want the demo login password to be)
-  - `MAX_SYNC_RETRIES` = `6`
-- Note this service's URL too, e.g. `https://arham-portal-backend.onrender.com`. WebSocket path is `/ws` on this same host (`wss://arham-portal-backend.onrender.com/ws`).
+`SERVICE_API_KEY` protects the market data service; set it to a long random string too.
 
-⚠️ Render's free web services sleep after inactivity and cold-start on the next request — the first pull after a cold start will take longer than usual. This doesn't affect correctness (retries handle it), just demo timing; mention it in the video if it comes up.
+`.env` is gitignored. Never commit it.
 
-## 3. Portal frontend (`portal-frontend/`)
+## 3. Deploy
 
-New → Static Site → same repo.
+Push the repo to GitHub and import it at [vercel.com/new](https://vercel.com/new).
 
-- **Root Directory:** `portal-frontend`
-- **Build Command:** `npm install && npm run build`
-- **Publish Directory:** `dist`
-- **Environment variables** (set before building, since Vite bakes them in at build time):
-  - `VITE_API_URL` = the portal backend URL from step 2 (e.g. `https://arham-portal-backend.onrender.com`)
-  - `VITE_WS_URL` = the same host with `wss://` and `/ws` (e.g. `wss://arham-portal-backend.onrender.com/ws`)
+- **Root Directory:** leave as the repository root.
+- **Framework / build / output settings:** leave as they are; `vercel.json` sets them.
+- **Environment Variables:** paste the contents of `.env` into the first key field; Vercel splits it into variables.
 
-Once deployed, put all three URLs into `docs/links.md` and into the submission email.
+Or from a terminal: `npx vercel link`, add the variables with `npx vercel env add`, then `npx vercel --prod`.
 
-## Local vs. deployed delay setting
+Set the function region (Project Settings, Functions) to the one closest to your Supabase project.
 
-Keep `MOCK_PULL_DELAY_MS=600000` (10 minutes) as the value you actually submit with — the brief says "your design must work at a 10-minute delay." Only lower it temporarily while you're actively clicking around for the video, and set it back to 600000 before finalizing the deployed services, or explicitly call out in the video that you're demoing at a reduced delay to keep the recording short, and that the same code path runs at 10 minutes (the sync banner mechanism doesn't change either way).
+## 4. Check it
+
+1. Open `https://<your-project>.vercel.app/api/health` and expect `{"ok":true}`.
+2. Click the **Management** demo account.
+3. Stay on the dashboard. With 15s pulls, clients and trades appear within about half a minute.
+4. **System Status** should show the database and mock BSE as reachable.
+5. Open `/api/bse/health`, then the **Market** tab.
+
+## Things to know
+
+- **The sync is on demand.** It runs when someone uses the portal and the data is older than `SYNC_MAX_AGE_MS`. With no visitors, nothing runs.
+- **BSE may refuse cloud servers.** The market data service uses unofficial endpoints, which can block or throttle datacenter addresses. If the Market tab fails only on Vercel, try the Mumbai region (`bom1`).
+- **Rate limit:** the portal calls the market service from the server, so users share `RATE_LIMIT_PER_MINUTE` (30). Raise it if the Market tab reports it.
+- **Pull delay:** `.env` uses `MOCK_PULL_DELAY_MS=15000` for demos. Set `600000` for the real 10-minute behaviour. Redeploy after changing variables.
+- **Preview deployments** call the production mock BSE feed. Give them a separate `DATABASE_URL` if they should not share production data.
+- **This is demo-grade security.** The login screen has one-click demo accounts, so anyone with the link can sign in as management. Remove `DEMO_ACCOUNTS` from `apps/web/src/Login.jsx` before using real data. Every employee starts with the same password, and the mock feed (fake data) is public. Change `DEFAULT_EMPLOYEE_PASSWORD` before the first sync; it does not change accounts that already exist.
+- Supabase pauses free projects after a period of inactivity; restore it from the Supabase dashboard if the database becomes unreachable.
