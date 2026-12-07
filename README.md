@@ -1,144 +1,156 @@
-# Vexa Fintech — Coding Assignment (Part A + Part B)
+# Fintech Operations Portal
 
-An npm-workspaces monorepo that deploys as **one Vercel project**, with Supabase (Postgres) for data.
+An internal operations portal for a brokerage that stays fast when its upstream exchange feed is slow or down. It syncs clients and trades in the background from a mock BSE API, serves every screen from its own local database, and pushes updates to the browser over WebSocket.
 
-| Path | What it is |
+## The problem
+
+| Upstream constraint | How the portal handles it |
 |---|---|
-| `apps/web/` | React portal (Vite), served as static files |
-| `apps/api/` | REST API + sync engine |
-| `apps/mock-bse/` | Part A: the slow/unreliable BSE feed and the fast internal-app feed, mounted at `/api/mock-bse` |
-| `services/bse-data-service/` | Python (FastAPI) service for live BSE market data ([its README](services/bse-data-service/README.md)) |
-| `api/` | Vercel Functions: `index.js` (API + mock feed) and `bse.py` (market data) |
-| `docs/` | Architecture, deployment, 100x scaling note |
+| A BSE pull takes 5–10 minutes | Pulls run as async jobs: start, poll status, fetch result |
+| A single HTTP request is cut off at 30 seconds | No request ever waits for a pull to finish |
+| About 20% of pulls fail | Retries with exponential backoff, plus batch validation |
+| Users need pages to load quickly | Screens read only from a local SQLite replica |
 
-Deploying: see [docs/deploy.md](docs/deploy.md).
+## Features
 
-## Quick start (local)
+**Two role-based workspaces**
 
-Requires **Node 22.12+**.
+| Relationship Manager | Management |
+|---|---|
+| Dashboard, My Clients, My Trades, My Incentives, Profile | Dashboard, Clients, Trades, Employees, Mappings, Incentives, Sync History, System Status, Profile |
+
+- JWT login with bcrypt-hashed passwords
+- Management routes are enforced server-side with role checks
+- Personal data is scoped by the identity in the token, not by request parameters
+- Search, filtering and pagination on record screens
+- Trigger, pause and resume sync from the management dashboard
+
+**Reliable ingestion**
+
+- **Staging import:** each clients or trades batch is validated before one atomic commit. A bad or truncated batch never reaches the live tables.
+- **Idempotent upserts:** retries do not create duplicate rows.
+- **Sync lock:** only one sync cycle runs at a time; a second manual trigger gets `409`.
+- **Audit trail:** every sync attempt is recorded with duration, retries, row counts and failure reason.
+- **Failure simulation:** the mock API injects mid-pull failures, timeouts, HTTP 500s, dropped connections, partial responses and corrupted payloads.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    BSE["Mock BSE API<br/>slow and unreliable"]
+    INT["Internal app API<br/>employees and mappings"]
+    SYNC["Sync engine<br/>retry and backoff"]
+    DB[("SQLite replica")]
+    API["REST API"]
+    WS["WebSocket hub"]
+    UI["React portal"]
+
+    BSE --> SYNC
+    INT --> SYNC
+    SYNC -->|validate and commit| DB
+    SYNC --> WS
+    DB --> API
+    API --> UI
+    WS -->|update events| UI
+```
+
+The sync engine is a self-chaining loop, not a cron job: the next cycle starts when the previous one finishes.
+
+More detail: [architecture](docs/architecture.md) · [scaling to 100x](docs/scaling-100x.md) · [deployment](docs/deploy.md)
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Frontend | React 19, Vite |
+| Backend | Node.js, Express, `ws`, JWT, bcryptjs |
+| Database | SQLite through the built-in `node:sqlite` module |
+| Testing | Vitest, Supertest |
+
+## Getting started
+
+Requires **Node.js 22.5 or newer**. Run each service in its own terminal.
+
+**1. Mock BSE API** (`http://localhost:4001`)
 
 ```bash
+cd mock-bse-api
 npm install
-cp .env.example .env   # skip if you already have a .env
+npm run seed   # 20 employees, 350 clients, about 5,000 trades
+npm run dev    # 15-second pull delay
+```
+
+**2. Backend** (`http://localhost:4000`)
+
+```bash
+cd portal-backend
+npm install
 npm run dev
 ```
 
-For the **Market** tab, also start the Python service in a second terminal (Python 3.11+):
+**3. Frontend** (`http://localhost:5173`)
 
 ```bash
-pip install -r services/bse-data-service/requirements.txt
-npm run dev:bse
+cd portal-frontend
+npm install
+npm run dev
 ```
 
-Open `http://localhost:5173`. The API runs on `:4000` and Vite proxies `/api` to it. With `DATABASE_URL` empty the API uses an in-memory Postgres (PGlite), so no account is needed; data resets on restart. Set `DATABASE_URL` to use Supabase.
+### Demo logins
 
-### Trying it out
-
-1. On the login screen, click a demo account: **Management** (`EMP001`) or **Relationship Manager** (`EMP004`). Both use the password `password123`.
-2. The sidebar differs per role. Management endpoints return 403 to an employee token.
-3. Watch the sync banner: each resource shows `running` / `retrying` / `completed` / `failed`, an "as of" time and retry counts.
-4. Open screens refresh on their own when a pull lands.
-5. As management, use **Sync History**, **System Status**, and trigger / pause / resume on the Dashboard.
-
-## Design notes
-
-See [docs/architecture.md](docs/architecture.md).
-
-- Page loads never call BSE. Every screen reads from the portal's own Postgres tables.
-- BSE pulls are **async jobs** (start, poll, fetch result) because a 5-10 minute pull cannot fit in one request.
-- **No cron job and no loop.** A sync starts only when someone is using the portal and the data is older than `SYNC_MAX_AGE_MS` (15 minutes), or on **Trigger sync now**. Clients and trades are pulled in parallel, and only changed rows are written.
-- With nobody using the portal, data stays as of the last sync until the next visit.
-- Retries are idempotent: upserts key off BSE's stable ids.
-- The browser has no polling interval. While a pull is in flight the server says when to check again; otherwise it sends nothing.
-
-## Enterprise features
-
-### Role-based navigation & authorization model
-
-The portal is built around two roles that get **completely different experiences**, modeled on how a real fintech internal ops portal separates Relationship Managers from Management — not a shared screen with some fields hidden.
-
-| | Employee (Relationship Manager) | Management |
+| Role | Employee ID | Password |
 |---|---|---|
-| Sidebar | Dashboard · My Clients · My Trades · My Incentives · Profile | Dashboard · Clients · Trades · Employees · Mappings · Incentives · Sync History · System Status · Profile |
-| Dashboard | Personal: assigned clients, today's trades, own brokerage/incentive, recent trades/client activity, sync status | Company-wide: totals, today's brokerage, sync health, retry/rows metrics, recent sync jobs, admin actions |
-| Data scope | Only their own mapped clients/trades/incentive — enforced by the backend, not the frontend | Everyone's clients/trades/employees/incentives |
+| Management | `EMP001` | `password123` |
+| Relationship Manager | `EMP004` | `password123` |
 
-`Sidebar.jsx` (`tabsForRole()`) renders only the tabs a role is allowed to see, and `App.jsx` renders `EmployeeDashboard`/`ManagementDashboard` (two entirely separate components, not one component with conditional fields) on login. This is a UX convenience only — **the frontend is not a security boundary**. Every route above is independently protected on the backend:
+These are local demo credentials. Data appears once the first sync cycle completes.
 
-- Self-scoped routes (`/api/my-clients`, `/api/my-trades`, `/api/my-incentives`, `/api/profile`, `/api/dashboard`) are reachable by any authenticated role, but every query inside them filters by `req.user.id` pulled from the verified JWT — never from a client-supplied `employeeId`. Passing `?employeeId=EMP999` on `/api/my-trades` as a different employee has no effect; you still only get your own rows.
-- Management-only routes (`/api/clients`, `/api/trades` company-wide, `/api/employees`, `/api/mappings`, `/api/incentives` company-wide, `/api/system`, `/api/sync/*`) are gated by `requireRole('management')` in `app.js` and return `403` for an employee token, full stop — there is no code path that lets an employee token reach these handlers, regardless of what the frontend does or doesn't render.
-- `GET /api/dashboard` is one URL that returns two structurally different payloads depending on `req.user.role` (`getEmployeeDashboard` vs `getManagementDashboard` in `dashboard.js`) — an employee token can never pull the company-wide shape by hitting this endpoint.
+If you re-run `npm run seed`, delete `portal-backend/portal.sqlite*` and restart the backend. New trade IDs are generated each time, so old trades would otherwise remain.
 
-If a role is somehow left on a tab it's no longer allowed to see (shouldn't happen outside dev tinkering), `App.jsx` has a guard effect that resets to `Dashboard` on mount/role-change; the backend 403 is what actually prevents data access either way.
+## Configuration
 
-### Authentication
+The backend and mock API read variables from the process environment. They do not load `.env` files automatically. Set variables in your shell or host, or run for example `node --env-file=.env src/server.js`.
 
-`apps/api/src/auth.js`. Employees log in with `POST /api/auth/login { employeeId, password }` and get back a signed JWT carrying `{ sub: employeeId, role, name }`. Every protected route (everything under `/api/` except `/api/auth/login` and `/api/health`) requires `Authorization: Bearer <token>` — see `requireAuth` in `app.js`. **No endpoint accepts `employeeId` as a query parameter for authorization anymore**; `req.user.id`/`req.user.role`, derived from the verified token, is the only source of identity the server trusts. Login redirects by role: `role === 'management'` lands on the Management Dashboard, everyone else lands on the Employee Dashboard — never the same dashboard for both.
-
-Roles are `rm` (Relationship Manager, shown in the UI as "Employee") and `management`. See **Role-based navigation & authorization model** above for exactly which endpoints each role can reach.
-
-Credentials are auto-provisioned: the first time an employee is synced in from the internal-app feed, `ensureCredentials()` (in `syncEngine.js`) creates a `credentials` row with a bcrypt-hashed default password (`DEFAULT_EMPLOYEE_PASSWORD`, default `password123`). This is a demo auth story appropriate for a take-home, not a real user-management system — there's no signup/reset flow.
-
-### Safe import (`apps/api/src/staging.js`)
-
-The whole batch is validated first (required fields, types, `side` in BUY/SELL, positive quantity and price, and received count equal to BSE's `resultCount`). Only a fully valid batch is written, as a single `INSERT ... ON CONFLICT` statement, which is atomic. A rejected batch never touches the tables.
-
-### Sync locking
-
-A lease on the `sync_control` row lets only one function instance work on the sync at a time, and an abandoned lease expires. `POST /api/sync/trigger` returns `409 { "message": "A sync is already in progress." }` while a cycle is running. `POST /api/sync/pause` stops stale data from starting a cycle; one already running finishes.
-
-### Sync audit history (`apps/api/src/syncHistory.js`, table `sync_runs`)
-
-Every sync attempt (per resource, per cycle) is recorded with: id, start/end time, duration, status (`success`/`failed`), retry count, records processed/inserted/updated/failed, and failure reason. `GET /api/sync/history?page=&limit=&resource=` (management only) returns a paginated audit log; the frontend's **Sync History** tab renders it as a table, filterable by resource. A resource pull retries with backoff up to `MAX_SYNC_RETRIES` times before a cycle is marked `failed` rather than retried forever.
-
-### Dashboard (`GET /api/dashboard`, frontend `views/EmployeeDashboard.jsx` + `views/ManagementDashboard.jsx`)
-
-Management sees company totals (clients/trades/employees/brokerage/incentives) plus sync health (current status, last successful sync, retry count, last/average sync duration, rows imported/updated/failed, recent sync jobs) and admin actions (trigger/pause/resume sync). Employees see only their own book: assigned client count, today's trades/brokerage, total brokerage generated, their incentive, recent trades, recent client activity, and sync status — no company-wide figure appears anywhere on that screen. Both refresh when a sync changes data, and the employee dashboard shows a transient "new data synced" banner.
-
-### Pagination
-
-`GET /api/clients`, `/api/trades`, `/api/employees`, `/api/my-trades`, and `/api/sync/history` all accept `?page=&limit=` and return `{ data, totalRecords, totalPages, currentPage }` (`apps/api/src/pagination.js`). The frontend's `Pagination.jsx` component renders Prev/Next controls from that shape.
-
-### Search & filtering
-
-- Clients (management, `/api/clients`): `?q=` (matches name, id, or PAN), plus `?segment=`, `?city=`, `?employeeId=` (filter by assigned RM).
-- Employees (management, `/api/employees`): `?q=` (matches name, id, or email), plus `?role=`. Each row is enriched with assigned client count, total brokerage/incentive, today's brokerage/trades, and last activity (`managementOverview.js`).
-- Trades (management, `/api/trades`): `?symbol=`, `?clientId=`, `?employeeId=` (via the client→RM mapping), `?dateFrom=`, `?dateTo=`, plus a general `?q=` across symbol/client id/trade id.
-- My Trades (employee, `/api/my-trades`): same shape as above but always scoped to the caller's own clients, plus `?sort=&dir=` against an explicit column allowlist (`myTrades.js`) to keep the sort param injection-safe.
-- Incentives (management, `/api/incentives`): `?q=` across employee name/id; the frontend also offers clickable-header client-side sorting on top of that.
-- Employee ↔ Client Mapping (management, `/api/mappings`): one call returns every RM's client list plus summary stats (total mappings, unmapped clients, avg clients/RM) — no separate search, it's a small enough dataset to browse directly.
-- System Status (management, `/api/system`): live database/mock-BSE/sync health, for diagnosing the underlying pipeline without touching a terminal.
-
-### Failure simulation (`apps/mock-bse`)
-
-Beyond the original mid-pull failure, the mock can inject five distinct failure modes, chosen randomly (per `MOCK_FAILURE_RATE`) from `MOCK_FAILURE_MODES`:
-
-| Mode | What happens |
-|---|---|
-| `mid_pull` | The job itself fails partway through (original behavior) |
-| `timeout` | `GET /bse/pulls/:id/result` never responds until the caller's own client-side timeout fires |
-| `http500` | `GET /bse/pulls/:id/result` returns `500` |
-| `connection_drop` | The TCP socket is destroyed mid-response (a 502 on Vercel, which owns the socket) |
-| `partial_response` | Fewer records are returned than the job's own `resultCount` promised — caught by staging's count check |
-| `corrupted_payload` | Some records are missing required fields — caught by staging's row validation |
-
-All configurable via env vars, see `.env.example`.
-
-### Sync status & metrics
-
-The sync banner (every screen) and the Dashboard both reflect five explicit states — `idle`, `running`, `retrying`, `failed`, `completed` — picked up at the browser's next check. Metrics (rows imported/updated/failed, retry count, average/last sync duration) are computed from `sync_runs` via `GET /api/sync/metrics` (also folded into `/api/dashboard`).
+| Service | Variable | Default | Purpose |
+|---|---|---|---|
+| Backend | `PORT` | `4000` | Server port |
+| Backend | `BSE_API_URL` | `http://localhost:4001` | Upstream API |
+| Backend | `JWT_SECRET` | insecure dev value | Token signing key. **Set this in production** |
+| Backend | `JWT_EXPIRES_IN` | `8h` | Token lifetime |
+| Backend | `DEFAULT_EMPLOYEE_PASSWORD` | `password123` | Password given to newly synced employees |
+| Backend | `MAX_SYNC_RETRIES` | `6` | Retries per pull |
+| Backend | `MOCK_PULL_DELAY_HINT_MS` | `600000` | Sets the status polling interval |
+| Mock API | `PORT` | `4001` | Server port |
+| Mock API | `MOCK_PULL_DELAY_MS` | `600000` | Duration of a pull |
+| Mock API | `MOCK_FAILURE_RATE` | `0.2` | Share of pulls that fail |
+| Mock API | `MOCK_FAILURE_MODES` | all six | Failure types to simulate |
+| Mock API | `MOCK_TIMEOUT_HANG_MS` | `20000` | Hang time for the timeout mode |
+| Frontend | `VITE_API_URL` | `http://localhost:4000` | Backend URL |
+| Frontend | `VITE_WS_URL` | `ws://localhost:4000/ws` | WebSocket URL |
 
 ## Testing
 
 ```bash
+cd portal-backend
 npm test
-npm run test:coverage -w @portal/api
+npm run test:coverage
 ```
 
-Vitest and Supertest, run against an in-memory Postgres (one per test file), so no database or network is needed. `tests/integration/` runs the sync engine against the real mock BSE over HTTP; `tests/sync/` mocks it to exercise retries, resuming, the lease and pause. Coverage thresholds are set in `apps/api/vitest.config.js`.
+204 tests across 16 files, with 92% line coverage and 85% branch coverage on the backend. The frontend and mock API have no automated tests.
 
-On Windows, run tests from a terminal whose path starts with an uppercase drive letter (`C:\...`). With `c:\...`, Vitest fails every file with "failed to find the runner".
+## Project structure
 
-## Environment variables
+```
+mock-bse-api/      Simulated exchange and internal-app APIs
+portal-backend/    Sync engine, REST API, WebSocket hub, tests
+portal-frontend/   React portal
+docs/              Architecture, scaling and deployment notes
+```
 
-All variables are documented in [.env.example](.env.example).
+## Known limitations
+
+- Retry state and the sync lock live in memory, so the backend runs as a single instance.
+- Clients and trades are pulled in full on every cycle.
+- Records and client mappings removed upstream are not deleted locally.
+- The WebSocket channel is unauthenticated. It sends sync status and update events, not records.
+- There is no password change or reset flow.
